@@ -1169,6 +1169,110 @@ if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudfl
   if(uidSaved){const u=getUsers().find(x=>x.id===uidSaved);if(u)await initApp(u)}
 })();
 </script>
-<script src="fixes.js"></script>
+<script>
+/* 1) ألوان التمييز تظهر مثل ما اخترتها */
+renderTextWithHighlights = function (text, hs) {
+  let out = '', last = 0;
+  [...hs].sort((a, b) => a.start - b.start).forEach(h => {
+    if (h.start < last) return;
+    const c = /^#[0-9a-fA-F]{6}$/.test(h.color) ? h.color : '#ffd54f';
+    out += escapeHtml(text.slice(last, h.start)) +
+      `<mark data-hid="${h.id}" style="background:${c}66;border-bottom:2px solid ${c}">${escapeHtml(text.slice(h.start, h.end))}</mark>`;
+    last = h.end;
+  });
+  return out + escapeHtml(text.slice(last));
+};
+
+/* 2) ترجمة الجملة: النافذة كانت تنقفل أول ما تنفتح */
+$('selBar').addEventListener('click', e => e.stopPropagation());
+translateContext = async function () {
+  const ctx = (lastTranslation.context || '').trim();
+  if (!ctx) return showToast('لا توجد جملة محيطة');
+  $('trSentenceWrap').classList.remove('hidden');
+  $('trSentence').textContent = 'جاري الترجمة...';
+  try { $('trSentence').textContent = await translateText(ctx, lastTranslation.from, lastTranslation.to); }
+  catch (e) { $('trSentence').textContent = 'تعذّرت الترجمة الآن'; }
+};
+
+/* 3) ترجمة الكتاب كانت تترجم للغة المعكوسة */
+const oldTranslateBook = startTranslateBook;
+startTranslateBook = function () {
+  const s = $('tbTarget'), v = s.value;
+  s.value = v === 'ar' ? 'en' : 'ar';
+  oldTranslateBook();
+  s.value = v;
+};
+
+/* 4) رفع ملفات لين 200MB */
+handleFiles = async function (files) {
+  for (const file of files) {
+    try {
+      if (file.size > 200 * 1024 * 1024) { showToast('الحد 200MB'); continue; }
+      showToast('جاري معالجة: ' + file.name, 6000);
+      const ext = file.name.split('.').pop().toLowerCase();
+      const p = ext === 'epub' ? await parseEPUB(file) : ext === 'pdf' ? await parsePDF(file) : parseTXT(await file.text(), file.name);
+      const book = { id: uid('book'), userId: currentUser.id, title: p.title || file.name, author: p.author || '—',
+        cover: p.cover || null, coverColor: coverColorFor(p.title || file.name), format: ext.toUpperCase(),
+        chapters: p.chapters, createdAt: Date.now(), lastReadAt: null, totalReadingSec: 0, fav: false, finished: false, collections: [] };
+      computeMeta(book); state.books.unshift(book); await persistNow(); renderLibrary();
+      showToast('تمت الإضافة ✓');
+    } catch (e) { showToast('تعذّرت معالجة الملف: ' + e.message); }
+  }
+  $('fileInput').value = '';
+};
+
+/* 5) الوضع الداكن للتطبيق كامل */
+const css = document.createElement('style');
+css.textContent = `
+html.dark body{background:#171a1f;color:#e6e8eb}
+html.dark .bg-white,html.dark .bg-white\\/90{background:#22262d;color:#e6e8eb}
+html.dark .bg-stone-50,html.dark .bg-stone-100,html.dark .bg-emerald-50{background:#2d323b;color:#e6e8eb}
+html.dark input,html.dark textarea,html.dark select{background:#22262d;color:#e6e8eb}
+html.dark .border,html.dark .border-b{border-color:#3a404a}
+#extraBar{position:fixed;bottom:16px;left:16px;z-index:60;display:flex;gap:8px}
+#extraBar button{background:#0f766e;color:#fff;border-radius:99px;padding:10px 16px;font-weight:700}`;
+document.head.appendChild(css);
+
+function setDark(on) {
+  document.documentElement.classList.toggle('dark', on);
+  localStorage.setItem('dark', on ? '1' : '');
+  if (state) { state.settings.reader.theme = on ? 'dark' : 'light'; applyReaderSettings(); persist(); }
+}
+document.documentElement.classList.toggle('dark', !!localStorage.getItem('dark'));
+
+/* 6) صفحة تجمع كل الكلمات والتمييزات من كل الكتب */
+function showAll() {
+  if (!state) return showToast('سجّل دخولك أولاً');
+  const name = id => (state.books.find(b => b.id === id) || {}).title || '';
+  const items = [
+    ...state.vocab.map(v => ({ t: v.word + ' = ' + (v.translation || ''), b: v.bookId, c: '#0f766e' })),
+    ...state.highlights.map(h => ({ t: h.text, b: h.bookId, c: h.color }))
+  ];
+  currentView = 'all'; currentDetailId = null;
+  $('libraryView').classList.add('hidden'); $('detailView').classList.remove('hidden');
+  $('detailView').innerHTML = '<button onclick="backToLibrary()" class="font-bold mb-4">‹ رجوع للمكتبة</button><h2 class="text-2xl font-black mb-4">كلماتي وتمييزاتي</h2>' +
+    (items.map(i => `<div class="bg-white rounded-2xl p-4 mb-2" style="border-inline-start:6px solid ${escapeHtml(i.c)}"><div dir="auto">${escapeHtml(i.t)}</div><small class="opacity-60">${escapeHtml(name(i.b))}</small></div>`).join('') || '<p>ما فيه شي محفوظ للحين.</p>');
+}
+const bar = document.createElement('div');
+bar.id = 'extraBar';
+bar.innerHTML = '<button>🌙 داكن / فاتح</button><button>📋 كلماتي</button>';
+bar.children[0].onclick = () => setDark(!document.documentElement.classList.contains('dark'));
+bar.children[1].onclick = showAll;
+document.body.appendChild(bar);
+
+/* 7) ملاحظة على الكتاب من صفحته (برا القراءة) */
+const oldRenderDetail = renderDetail;
+renderDetail = function () {
+  oldRenderDetail();
+  const b = state.books.find(x => x.id === currentDetailId);
+  if (!b) return;
+  const t = document.createElement('textarea');
+  t.rows = 4; t.placeholder = 'ملاحظاتك على الكتاب (تنحفظ تلقائياً)';
+  t.className = 'w-full bg-white border rounded-2xl p-4 mt-4';
+  t.value = b.memo || '';
+  t.oninput = () => { b.memo = t.value; persist(); };
+  $('detailView').appendChild(t);
+};
+</script>
 </body>
 </html>
