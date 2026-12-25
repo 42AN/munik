@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مكتبتي | قارئي الذكي</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Amiri:wght@400;700&family=Merriweather:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/localforage/1.10.0/localforage.min.js"></script>
+<style>
+  body{font-family:'Cairo',sans-serif}
+  ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#a8a29e;border-radius:99px}::-webkit-scrollbar-track{background:transparent}
+  #readerOverlay{--rbg:#fbf7ee;--rtx:#292524;--rpanel:#fffef9;--rborder:#e7ddd0;background:var(--rbg);color:var(--rtx)}
+  #readerOverlay[data-theme="dark"]{--rbg:#121212;--rtx:#e7e5e4;--rpanel:#1c1917;--rborder:#292524}
+  #readerOverlay[data-theme="sepia"]{--rbg:#f3ead8;--rtx:#433422;--rpanel:#faf3e3;--rborder:#e2d5bd}
+  .rpanel{background:var(--rpanel);border-color:var(--rborder)}
+  #readerContent p{margin:0 0 1.2em;text-align:start;overflow-wrap:break-word}
+  .last-read{background:rgba(16,185,129,.13);border-radius:10px;padding:.2em .4em}
+  @keyframes hlflash{0%,100%{outline:3px solid transparent}30%,70%{outline:3px solid #10b981}}
+  .hl-flash{animation:hlflash 1.2s ease 2}
+  mark{border-radius:4px;padding:0 .08em;color:inherit}
+  .fadein{animation:fadein .18s ease both}@keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body class="bg-stone-100 text-stone-800">
+
+<div id="toast" class="fixed top-4 right-1/2 translate-x-1/2 z-[200] hidden bg-stone-900 text-white px-5 py-3 rounded-2xl shadow-2xl text-sm font-bold max-w-[92vw] text-center"></div>
+
+<!-- AUTH -->
+<section id="authView" class="min-h-screen grid md:grid-cols-2">
+  <div class="hidden md:flex flex-col justify-center p-12 bg-gradient-to-br from-emerald-700 via-teal-800 to-stone-900 text-white">
+    <div class="text-6xl mb-6">📚</div>
+    <h1 class="text-5xl font-black leading-tight">مكتبتك الذكية<br>للقراءة العميقة</h1>
+    <p class="mt-5 text-white/80 leading-8">ارفع رواية أو كتاب، حدّد ما يهمك بالألوان، اكتب ملاحظاتك، ترجم الكلمات والجمل، وتابع وقت قراءتك وإنجازك من صفحة كل كتاب.</p>
+    <div class="grid grid-cols-3 gap-3 mt-10 text-center">
+      <div class="bg-white/10 rounded-2xl p-4"><div class="text-2xl">🎨</div><div class="text-sm mt-1">تمييز ملوّن</div></div>
+      <div class="bg-white/10 rounded-2xl p-4"><div class="text-2xl">🌐</div><div class="text-sm mt-1">ترجمة فورية</div></div>
+      <div class="bg-white/10 rounded-2xl p-4"><div class="text-2xl">⏱️</div><div class="text-sm mt-1">وقت القراءة</div></div>
+    </div>
+  </div>
+  <div class="flex items-center justify-center p-5">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-xl p-7">
+      <div class="md:hidden text-center text-4xl mb-3">📚</div>
+      <h2 class="text-2xl font-black text-center">أهلاً بك في مكتبتي</h2>
+      <p class="text-center text-stone-500 text-sm mt-1 mb-6">سجّل دخولك لمتابعة كتبك وين ما وقفت</p>
+      <div class="grid grid-cols-2 bg-stone-100 rounded-2xl p-1 mb-5">
+        <button id="tabLogin" onclick="setAuthMode('login')" class="py-2.5 rounded-xl font-bold bg-white shadow">تسجيل دخول</button>
+        <button id="tabRegister" onclick="setAuthMode('register')" class="py-2.5 rounded-xl font-bold text-stone-500">حساب جديد</button>
+      </div>
+      <div id="authError" class="hidden mb-4 bg-red-50 text-red-700 border border-red-200 rounded-xl px-4 py-3 text-sm font-bold"></div>
+
+      <form id="loginForm" class="space-y-4">
+        <input id="loginEmail" type="email" required placeholder="البريد الإلكتروني" class="w-full border rounded-2xl px-4 py-3.5 outline-none focus:ring-2 ring-emerald-500">
+        <input id="loginPass" type="password" required placeholder="كلمة المرور" class="w-full border rounded-2xl px-4 py-3.5 outline-none focus:ring-2 ring-emerald-500">
+        <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3.5 rounded-2xl">دخول للمكتبة</button>
+      </form>
+
+      <form id="registerForm" class="space-y-4 hidden">
+        <input id="regName" required placeholder="الاسم" class="w-full border rounded-2xl px-4 py-3.5 outline-none focus:ring-2 ring-emerald-500">
+        <input id="regEmail" type="email" required placeholder="البريد الإلكتروني" class="w-full border rounded-2xl px-4 py-3.5 outline-none focus:ring-2 ring-emerald-500">
+        <input id="regPass" type="password" required minlength="6" placeholder="كلمة المرور (6 أحرف على الأقل)" class="w-full border rounded-2xl px-4 py-3.5 outline-none focus:ring-2 ring-emerald-500">
+        <button class="w-full bg-teal-700 hover:bg-teal-800 text-white font-black py-3.5 rounded-2xl">إنشاء الحساب</button>
+      </form>
+
+      <button onclick="demoLogin()" class="w-full mt-4 border-2 border-dashed border-emerald-300 text-emerald-700 font-bold py-3 rounded-2xl hover:bg-emerald-50">▶ دخول تجريبي بدون تسجيل</button>
+      <p class="text-[11px] text-stone-400 leading-5 mt-4 text-center">في هذه النسخة الأولى البيانات تُحفظ على جهازك. خطوة المزامنة بين الأجهزة تتم لاحقاً بربط Supabase بنفس الواجهة.</p>
+    </div>
+  </div>
+</section>
+
+<!-- APP -->
+<section id="appView" class="hidden min-h-screen">
+  <header class="sticky top-0 z-40 bg-white/90 backdrop-blur border-b">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
+      <button onclick="backToLibrary()" class="flex items-center gap-2 font-black text-lg"><span class="text-2xl">📚</span> مكتبتي</button>
+      <div class="flex-1"></div>
+      <button onclick="showStats()" class="hidden sm:block bg-stone-100 hover:bg-stone-200 px-4 py-2 rounded-full font-bold text-sm">📊 إحصائياتي</button>
+      <div class="flex items-center gap-2">
+        <div id="userAvatar" class="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-black">؟</div>
+        <div class="hidden md:block leading-tight"><div id="userName" class="font-bold text-sm">—</div><div id="userEmail" class="text-xs text-stone-400">—</div></div>
+      </div>
+      <button onclick="logout()" class="text-red-600 bg-red-50 hover:bg-red-100 px-4 py-2 rounded-full font-bold text-sm">خروج</button>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6">
+    <div id="libraryView">
+      <div id="statsSection" class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+        <div class="bg-white rounded-3xl p-4 shadow-sm"><div class="text-xs text-stone-400 font-bold">قراءة اليوم</div><div id="statToday" class="text-2xl font-black mt-1">0</div></div>
+        <div class="bg-white rounded-3xl p-4 shadow-sm"><div class="text-xs text-stone-400 font-bold">آخر 7 أيام</div><div id="statWeek" class="text-2xl font-black mt-1">0</div></div>
+        <div class="bg-white rounded-3xl p-4 shadow-sm"><div class="text-xs text-stone-400 font-bold">كتبي</div><div id="statBooks" class="text-2xl font-black mt-1">0</div></div>
+        <div class="bg-white rounded-3xl p-4 shadow-sm"><div class="text-xs text-stone-400 font-bold">تمييزاتي</div><div id="statHl" class="text-2xl font-black mt-1">0</div></div>
+      </div>
+      <div class="bg-white rounded-3xl p-4 shadow-sm mb-5">
+        <div class="flex items-center justify-between mb-2"><h3 class="font-black">نشاط القراءة — آخر 7 أيام</h3><span class="text-xs text-stone-400">⏱️ وقت فعلي أثناء فتح القارئ</span></div>
+        <div id="weeklyChart" class="flex items-end gap-2 h-32 pt-3"></div>
+      </div>
+
+      <div class="flex flex-col lg:flex-row gap-3 lg:items-center mb-4">
+        <input id="searchInput" oninput="currentFilter.search=this.value;renderBooks()" placeholder="🔎 ابحث في مكتبتك..." class="flex-1 bg-white border rounded-2xl px-4 py-3 outline-none focus:ring-2 ring-emerald-500">
+        <select id="sortSelect" onchange="currentFilter.sort=this.value;renderBooks()" class="bg-white border rounded-2xl px-4 py-3 font-bold">
+          <option value="last">آخر قراءة</option><option value="added">الأحدث إضافة</option><option value="title">العنوان أ-ي</option><option value="progress">الأكثر تقدماً</option><option value="time">الأكثر وقتاً</option>
+        </select>
+        <button onclick="openListModal()" class="bg-white border hover:bg-stone-50 px-4 py-3 rounded-2xl font-bold">＋ قائمة جديدة</button>
+        <button onclick="createSampleBook(true)" class="bg-amber-100 text-amber-800 px-4 py-3 rounded-2xl font-bold">🧪 نص تجريبي</button>
+        <button onclick="document.getElementById('fileInput').click()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 rounded-2xl font-black shadow">⬆ إضافة كتاب</button>
+      </div>
+      <div id="listChips" class="flex gap-2 overflow-x-auto pb-3 mb-2"></div>
+      <div id="booksGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pb-16"></div>
+    </div>
+
+    <div id="detailView" class="hidden pb-20"></div>
+  </main>
+</section>
+
+<!-- READER -->
+<div id="readerOverlay" data-theme="light" class="fixed inset-0 z-[70] hidden flex-col" style="display:none">
+  <header class="rpanel border-b px-3 py-2.5 flex items-center gap-2 relative z-20">
+    <button onclick="closeReader()" class="w-10 h-10 rounded-full bg-stone-500/10 hover:bg-stone-500/20 font-black">›</button>
+    <div class="flex-1 min-w-0 text-center">
+      <div id="readerBookTitle" class="font-black truncate text-sm md:text-base">—</div>
+      <div id="readerChapterInfo" class="text-[11px] opacity-60">—</div>
+    </div>
+    <span id="readerTimer" class="hidden sm:inline bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 px-3 py-1.5 rounded-full text-xs font-black">⏱ 00:00</span>
+    <button onclick="toggleSettings()" class="px-3 h-10 rounded-full bg-stone-500/10 hover:bg-stone-500/20 font-black">Aa</button>
+    <button onclick="translateBookModal()" class="px-3 h-10 rounded-full bg-stone-500/10 hover:bg-stone-500/20 font-bold" title="ترجمة">🌐</button>
+    <button onclick="toggleSide()" class="px-3 h-10 rounded-full bg-emerald-600 text-white font-bold text-sm">🎨 ملاحظاتي</button>
+  </header>
+
+  <div id="settingsPanel" class="hidden absolute top-16 left-3 z-30 rpanel border rounded-3xl shadow-2xl p-5 w-[320px] max-w-[92vw]">
+    <h3 class="font-black mb-4">إعدادات القراءة</h3>
+    <label class="text-xs font-bold opacity-70">حجم الخط <span id="fsLabel">20</span></label>
+    <input id="fontSizeRange" type="range" min="16" max="34" class="w-full accent-emerald-600 mb-3">
+    <label class="text-xs font-bold opacity-70">تباعد الأسطر</label>
+    <input id="lineHeightRange" type="range" min="1.4" max="2.3" step="0.1" class="w-full accent-emerald-600 mb-3">
+    <label class="text-xs font-bold opacity-70">الخط</label>
+    <select id="fontSelect" class="w-full border rounded-xl px-3 py-2.5 mb-3 bg-transparent">
+      <option value="amiri">أميري — عربي كلاسيكي</option><option value="cairo">القاهرة — حديث</option><option value="merri">Merriweather — إنجليزي</option><option value="georgia">Georgia — إنجليزي</option>
+    </select>
+    <label class="text-xs font-bold opacity-70">عرض الصفحة</label>
+    <select id="widthSelect" class="w-full border rounded-xl px-3 py-2.5 mb-4 bg-transparent">
+      <option value="640">ضيق</option><option value="760">متوسط</option><option value="960">عريض</option><option value="1200">كامل</option>
+    </select>
+    <label class="text-xs font-bold opacity-70 block mb-2">الثيم</label>
+    <div class="grid grid-cols-3 gap-2">
+      <button onclick="setTheme('light')" class="py-2.5 rounded-xl bg-[#fbf7ee] text-stone-800 border font-bold text-sm">فاتح</button>
+      <button onclick="setTheme('dark')" class="py-2.5 rounded-xl bg-neutral-900 text-white border font-bold text-sm">داكن</button>
+      <button onclick="setTheme('sepia')" class="py-2.5 rounded-xl bg-[#f3ead8] text-amber-900 border font-bold text-sm">بني</button>
+    </div>
+  </div>
+
+  <div class="flex-1 flex min-h-0 relative">
+    <main id="readerScroll" class="flex-1 overflow-y-auto">
+      <div id="readerWrap" class="mx-auto px-5 md:px-8 py-8 relative" style="max-width:760px">
+        <h2 id="chapterTitle" class="text-center font-black text-2xl mb-8"></h2>
+        <div id="readerContent"></div>
+        <div class="flex items-center justify-between gap-3 my-10">
+          <button id="prevChBtn" onclick="navChapter(-1)" class="flex-1 py-3 rounded-2xl bg-stone-500/10 hover:bg-stone-500/20 font-bold disabled:opacity-30">‹ الفصل السابق</button>
+          <button id="nextChBtn" onclick="navChapter(1)" class="flex-1 py-3 rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 font-bold disabled:opacity-30">الفصل التالي ›</button>
+        </div>
+      </div>
+    </main>
+    <aside id="sidePanel" class="hidden rpanel border-s w-[350px] max-w-[92vw] absolute md:relative inset-y-0 left-0 md:left-auto z-20 flex flex-col shadow-2xl md:shadow-none">
+      <div id="sideTabs" class="flex border-b overflow-x-auto"></div>
+      <div id="sideContent" class="flex-1 overflow-y-auto p-3"></div>
+    </aside>
+  </div>
+
+  <footer class="rpanel border-t px-4 py-2.5 relative z-20">
+    <div class="flex items-center gap-3">
+      <span id="readerPercent" class="text-xs font-black whitespace-nowrap">0%</span>
+      <div class="flex-1 h-2 bg-stone-500/15 rounded-full overflow-hidden"><div id="readerProgressBar" class="h-full bg-emerald-500 rounded-full transition-all" style="width:0%"></div></div>
+      <span id="readerLastWord" class="hidden md:block text-[11px] opacity-60 truncate max-w-[220px]">آخر موضع محفوظ تلقائياً</span>
+    </div>
+  </footer>
+</div>
+
+<!-- SELECTION BAR -->
+<div id="selBar" onmousedown="if(event.target.tagName==='BUTTON')event.preventDefault()" class="fixed z-[90] hidden items-center gap-1.5 bg-stone-900 text-white rounded-2xl shadow-2xl px-2.5 py-2 max-w-[96vw] overflow-x-auto" style="display:none">
+  <span id="selColors" class="flex items-center gap-1.5"></span>
+  <input id="customColor" type="color" value="#ffd54f" title="لون مخصص" class="w-8 h-8 rounded-full overflow-hidden cursor-pointer bg-transparent border border-white/30 shrink-0">
+  <select id="hlCategory" class="bg-stone-800 rounded-xl px-2 py-2 text-xs font-bold shrink-0">
+    <option>عام</option><option>اقتباس مفضل</option><option>فكرة مهمة</option><option>شخصية</option><option>مكان</option><option>كلمة جديدة</option><option>للمتابعة</option>
+  </select>
+  <button onclick="openNoteForSelection()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold shrink-0">📝 ملاحظة</button>
+  <button onclick="translateSelection()" class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold shrink-0">🌐 ترجمة</button>
+  <button onclick="copySelection()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold shrink-0">نسخ</button>
+  <button onclick="hideSelBar()" class="px-2 py-2 text-white/60 shrink-0">✕</button>
+</div>
+
+<!-- TRANSLATION POPUP -->
+<div id="translatePopup" class="fixed z-[100] bg-white text-stone-800 rounded-3xl shadow-2xl border p-5 fadein" style="display:none;width:min(380px,calc(100vw - 24px))">
+  <button onclick="closeTranslate()" class="absolute top-3 left-3 w-8 h-8 rounded-full bg-stone-100 font-black">✕</button>
+  <div id="trWord" class="text-2xl font-black pl-8"></div>
+  <div id="trPhonetic" class="text-sm text-stone-400"></div>
+  <div class="mt-4 bg-emerald-50 border border-emerald-100 rounded-2xl p-3">
+    <div class="text-[11px] font-black text-emerald-700 mb-1">الترجمة</div>
+    <div id="trMain" class="text-xl font-bold leading-8">جاري الترجمة...</div>
+  </div>
+  <div id="trDefWrap" class="mt-3 hidden">
+    <div class="text-[11px] font-black text-stone-400">المعنى / التعريف</div>
+    <div id="trDef" class="text-sm leading-6 mt-0.5"></div>
+  </div>
+  <div id="trExWrap" class="mt-3 hidden">
+    <div class="text-[11px] font-black text-stone-400">مثال</div>
+    <div id="trExample" class="text-sm leading-6 mt-0.5" dir="auto"></div>
+    <div id="trExampleTr" class="text-sm leading-6 text-emerald-700 mt-1"></div>
+  </div>
+  <div id="trSentenceWrap" class="mt-3 hidden">
+    <div class="text-[11px] font-black text-stone-400">ترجمة الجملة / الفقرة حول الكلمة</div>
+    <div id="trSentence" class="text-sm leading-7 bg-stone-50 border rounded-2xl p-3 mt-1"></div>
+  </div>
+  <div class="flex flex-wrap gap-2 mt-4">
+    <button onclick="speakLast()" class="px-4 py-2.5 rounded-full bg-stone-900 text-white text-sm font-bold">🔊 نطق</button>
+    <button onclick="saveVocab()" class="px-4 py-2.5 rounded-full bg-emerald-600 text-white text-sm font-bold">＋ حفظ في كلماتي</button>
+    <button onclick="translateContext()" class="px-4 py-2.5 rounded-full bg-sky-600 text-white text-sm font-bold">ترجمة الجملة المحيطة</button>
+    <button onclick="copyText(lastTranslation.main||'')" class="px-4 py-2.5 rounded-full bg-stone-100 text-sm font-bold">نسخ</button>
+  </div>
+</div>
+
+<!-- NOTE MODAL -->
+<div id="noteModal" class="fixed inset-0 z-[110] hidden items-center justify-center bg-black/50 p-4">
+  <div class="bg-white rounded-3xl w-full max-w-lg p-6 fadein">
+    <h3 class="font-black text-xl">ملاحظة</h3>
+    <p id="noteContext" class="text-sm text-stone-500 bg-stone-50 border rounded-2xl p-3 mt-3 leading-7 max-h-28 overflow-auto"></p>
+    <textarea id="noteText" rows="5" placeholder="اكتب ملاحظتك على هذا الموضع..." class="w-full border rounded-2xl p-4 mt-3 outline-none focus:ring-2 ring-emerald-500"></textarea>
+    <div class="flex gap-2 mt-4">
+      <button onclick="saveNote()" class="flex-1 bg-emerald-600 text-white font-black py-3 rounded-2xl">حفظ الملاحظة</button>
+      <button onclick="hideNoteModal()" class="px-6 bg-stone-100 font-bold rounded-2xl">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- LIST MODAL -->
+<div id="listModal" class="fixed inset-0 z-[110] hidden items-center justify-center bg-black/50 p-4">
+  <div class="bg-white rounded-3xl w-full max-w-sm p-6 fadein">
+    <h3 class="font-black text-xl mb-4">قائمة مخصصة</h3>
+    <input id="newListName" placeholder="اسم القائمة: روايات أكملها ليلاً..." class="w-full border rounded-2xl px-4 py-3.5 outline-none focus:ring-2 ring-emerald-500">
+    <label class="block text-xs font-bold text-stone-500 mt-4 mb-2">لون القائمة</label>
+    <input id="newListColor" type="color" value="#10b981" class="w-full h-12 cursor-pointer">
+    <div class="flex gap-2 mt-5">
+      <button onclick="saveList()" class="flex-1 bg-emerald-600 text-white font-black py-3 rounded-2xl">إنشاء</button>
+      <button onclick="hideListModal()" class="px-6 bg-stone-100 font-bold rounded-2xl">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- TRANSLATE BOOK MODAL -->
+<div id="tbModal" class="fixed inset-0 z-[120] hidden items-center justify-center bg-black/60 p-4">
+  <div class="bg-white text-stone-800 rounded-3xl w-full max-w-md p-6 fadein">
+    <h3 class="font-black text-xl">🌐 ترجمة في ملف جديد</h3>
+    <p class="text-sm text-stone-500 leading-7 mt-2">سيتم إنشاء نسخة مترجمة من الكتاب مع الاحتفاظ بالأصل. الترجمة المجانية لها حد يومي، للكتب الطويلة جرّب «هذا الفصل فقط» أولاً.</p>
+    <label class="block text-xs font-bold mt-4 mb-1.5">النطاق</label>
+    <select id="tbMode" class="w-full border rounded-2xl px-4 py-3 font-bold"><option value="chapter">هذا الفصل فقط</option><option value="all">الكتاب كاملاً</option></select>
+    <label class="block text-xs font-bold mt-4 mb-1.5">الترجمة إلى</label>
+    <select id="tbTarget" class="w-full border rounded-2xl px-4 py-3 font-bold"><option value="ar">العربية</option><option value="en">الإنجليزية</option></select>
+    <div id="tbProgressWrap" class="hidden mt-5">
+      <div class="h-3 bg-stone-100 rounded-full overflow-hidden"><div id="tbBar" class="h-full bg-emerald-500 transition-all" style="width:0%"></div></div>
+      <div id="tbStatus" class="text-xs text-stone-500 font-bold mt-2"></div>
+    </div>
+    <div class="flex gap-2 mt-6">
+      <button id="tbStartBtn" onclick="startTranslateBook()" class="flex-1 bg-sky-600 text-white font-black py-3 rounded-2xl">بدء الترجمة</button>
+      <button onclick="closeTbModal()" class="px-6 bg-stone-100 font-bold rounded-2xl">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<input id="fileInput" type="file" accept=".txt,.md,.epub,.pdf" multiple class="hidden">
+
+<script>
+/* ============ CONFIG: ضع مفاتيح Supabase هنا لاحقاً للمزامنة بين الأجهزة ============ */
+const SUPABASE_URL = "";        // مثال: https://xxxx.supabase.co
+const SUPABASE_ANON_KEY = "";   // مثال: eyJ...
+
+const $ = id => document.getElementById(id);
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+const debounce = (fn,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}};
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function fmtDuration(sec){sec=Math.round(sec||0);if(sec<60)return sec+' ث';const m=Math.floor(sec/60);if(m<60)return m+' د';const h=Math.floor(m/60);return h+' س '+(m%60)+' د'}
+function dateKey(d=new Date()){const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`}
+let toastTimer;
+function showToast(msg,ms=3200){const t=$('toast');t.textContent=msg;t.classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.add('hidden'),ms)}
+function copyText(txt){
+  const done=()=>showToast('تم النسخ ✓');
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(txt).then(done).catch(()=>fallbackCopy(txt,done))}
+  else fallbackCopy(txt,done);
+}
+function fallbackCopy(txt,done){const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){showToast('تعذّر النسخ')}ta.remove()}
+function download(name,content,type='text/plain'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+async function hashPw(s){
+  try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+  catch(e){let h=5381;for(const c of s)h=((h<<5)+h+c.charCodeAt(0))|0;return 'x'+h}
+}
+const store={
+  async get(k){try{if(window.localforage)return await localforage.getItem(k)}catch(e){} try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},
+  async set(k,v){try{if(window.localforage){await localforage.setItem(k,v);return}}catch(e){} try{localStorage.setItem(k,JSON.stringify(v))}catch(e){showToast('مساحة التخزين المحلية ممتلئة')}}
+};
+
+/* ============ AUTH ============ */
+const USERS_KEY='qraa_users_v1', SESSION_KEY='qraa_session_v1';
+let currentUser=null, state=null;
+function getUsers(){try{return JSON.parse(localStorage.getItem(USERS_KEY))||[]}catch(e){return[]}}
+function setUsers(u){localStorage.setItem(USERS_KEY,JSON.stringify(u))}
+function setAuthMode(mode){
+  const login=mode==='login';
+  $('loginForm').classList.toggle('hidden',!login);$('registerForm').classList.toggle('hidden',login);
+  $('tabLogin').className='py-2.5 rounded-xl font-bold '+(login?'bg-white shadow':'text-stone-500');
+  $('tabRegister').className='py-2.5 rounded-xl font-bold '+(!login?'bg-white shadow':'text-stone-500');
+  $('authError').classList.add('hidden');
+}
+function authErr(m){const e=$('authError');e.textContent=m;e.classList.remove('hidden')}
+async function register(ev){
+  ev.preventDefault();
+  const name=$('regName').value.trim(),email=$('regEmail').value.trim().toLowerCase(),pass=$('regPass').value;
+  const users=getUsers(); if(users.some(u=>u.email===email))return authErr('هذا البريد مسجل مسبقاً، سجّل دخولك.');
+  const user={id:uid('u'),name,email,passHash:await hashPw(pass),createdAt:Date.now()};
+  users.push(user);setUsers(users);await initApp(user);showToast('مرحباً بك في مكتبتك ✓');
+}
+async function login(ev){
+  ev.preventDefault();
+  const email=$('loginEmail').value.trim().toLowerCase(),pass=$('loginPass').value;
+  const user=getUsers().find(u=>u.email===email);
+  if(!user)return authErr('لا يوجد حساب بهذا البريد.');
+  if(user.passHash!==await hashPw(pass))return authErr('كلمة المرور غير صحيحة.');
+  await initApp(user);
+}
+async function demoLogin(){
+  let users=getUsers();let u=users.find(x=>x.id==='demo-user');
+  if(!u){u={id:'demo-user',name:'قارئ تجريبي',email:'demo@qraa.app',passHash:await hashPw('demo123'),createdAt:Date.now()};users.push(u);setUsers(users)}
+  await initApp(u);showToast('دخلت بالوضع التجريبي ✓');
+}
+async function initApp(user){
+  currentUser=user;localStorage.setItem(SESSION_KEY,user.id);
+  state=await store.get('qraa_state_v1_'+user.id)||defaultState();
+  $('authView').classList.add('hidden');$('appView').classList.remove('hidden');
+  $('userName').textContent=user.name;$('userEmail').textContent=user.email;
+  $('userAvatar').textContent=(user.name||'?')[0];
+  applyReaderSettings();renderLibrary();
+}
+async function logout(){
+  if(currentBook)closeReader(true);
+  await persist(true);currentUser=null;state=null;localStorage.removeItem(SESSION_KEY);
+  $('appView').classList.add('hidden');$('authView').classList.remove('hidden');
+}
+function defaultState(){
+  return {books:[],highlights:[],notes:[],vocab:[],
+    collections:[{id:'fav-quotes',name:'اقتباسات مفضلة',color:'#ec4899'},{id:'review',name:'للمراجعة',color:'#3b82f6'}],
+    progress:{},stats:{daily:{},bookDaily:{}},
+    settings:{reader:{fontSize:20,lineHeight:1.9,font:'amiri',theme:'light',width:760}}};
+}
+const persist=debounce(async()=>{if(currentUser&&state)await store.set('qraa_state_v1_'+currentUser.id,state)},400);
+async function persistNow(){if(currentUser&&state)await store.set('qraa_state_v1_'+currentUser.id,state)}
+
+/* ============ LIBRARY ============ */
+let currentFilter={list:'all',search:'',sort:'last'};
+let currentView='library',currentDetailId=null,detailTab='hl',detailHlQuery='',detailHlColor='all';
+function bookPercent(id){return state.progress[id]?.percent||0}
+function chartHTML(map){
+  const days=[...Array(7)].map((_,i)=>{const d=new Date(Date.now()-(6-i)*86400000);return{key:dateKey(d),label:d.toLocaleDateString('ar',{weekday:'short'}),sec:(map&&map[dateKey(d)])||0}});
+  const max=Math.max(...days.map(d=>d.sec),60);
+  return days.map(d=>`<div class="flex-1 flex flex-col items-center justify-end h-full gap-1 min-w-0"><div class="text-[10px] font-bold text-stone-500 truncate">${d.sec?fmtDuration(d.sec):''}</div><div class="w-full max-w-[42px] bg-emerald-500 hover:bg-emerald-600 rounded-t-xl transition-all" style="height:${Math.max(4,d.sec/max*78)}px"></div><div class="text-[10px] text-stone-400">${d.label}</div></div>`).join('');
+}
+function renderStats(){
+  const today=dateKey();let week=0;for(const k in state.stats.daily){if((Date.now()-new Date(k).getTime())<7*86400000)week+=state.stats.daily[k]}
+  $('statToday').textContent=fmtDuration(state.stats.daily[today]||0);
+  $('statWeek').textContent=fmtDuration(week);
+  $('statBooks').textContent=state.books.length;
+  $('statHl').textContent=state.highlights.filter(h=>h.userId===currentUser.id).length;
+  $('weeklyChart').innerHTML=chartHTML(state.stats.daily);
+}
+function renderListChips(){
+  const chips=[{id:'all',name:'الكل',icon:'📚'},{id:'fav',name:'المفضلة',icon:'★'},{id:'finished',name:'منتهية',icon:'✓'}];
+  let html=chips.map(c=>`<button onclick="currentFilter.list='${c.id}';renderLibrary()" class="shrink-0 px-4 py-2.5 rounded-full font-bold text-sm ${currentFilter.list===c.id?'bg-stone-900 text-white':'bg-white border'}">${c.icon} ${c.name}</button>`).join('');
+  html+=state.collections.map(c=>`<button onclick="currentFilter.list='${c.id}';renderLibrary()" class="shrink-0 px-4 py-2.5 rounded-full font-bold text-sm flex items-center gap-2 ${currentFilter.list===c.id?'bg-stone-900 text-white':'bg-white border'}"><span class="w-3 h-3 rounded-full inline-block" style="background:${c.color}"></span>${escapeHtml(c.name)}</button>`).join('');
+  $('listChips').innerHTML=html;
+}
+function filteredBooks(){
+  let list=[...state.books];
+  const f=currentFilter.list;
+  if(f==='fav')list=list.filter(b=>b.fav); else if(f==='finished')list=list.filter(b=>b.finished);
+  else if(f!=='all')list=list.filter(b=>(b.collections||[]).includes(f));
+  if(currentFilter.search){const q=currentFilter.search.trim().toLowerCase();list=list.filter(b=>(b.title+' '+(b.author||'')).toLowerCase().includes(q))}
+  const by={last:(a,b)=>(state.progress[b.id]?.updatedAt||b.lastReadAt||0)-(state.progress[a.id]?.updatedAt||a.lastReadAt||0),
+    added:(a,b)=>b.createdAt-a.createdAt,title:(a,b)=>a.title.localeCompare(b.title,'ar'),
+    progress:(a,b)=>bookPercent(b.id)-bookPercent(a.id),time:(a,b)=>(b.totalReadingSec||0)-(a.totalReadingSec||0)};
+  return list.sort(by[currentFilter.sort]||by.last);
+}
+const COVER_COLORS=['#059669','#0f766e','#b45309','#be185d','#1d4ed8','#7c3aed','#334155','#9d174d'];
+function coverColorFor(title){let h=0;for(const c of title)h=(h*31+c.charCodeAt(0))>>>0;return COVER_COLORS[h%COVER_COLORS.length]}
+function renderBooks(){
+  const list=filteredBooks();
+  if(!list.length){$('booksGrid').innerHTML=`<div class="col-span-full bg-white rounded-3xl border border-dashed p-10 text-center"><div class="text-6xl mb-3">📭</div><div class="font-black text-lg">لا توجد كتب هنا بعد</div><p class="text-stone-500 text-sm mt-1">اضغط «إضافة كتاب» وارفع TXT أو EPUB أو PDF، أو جرّب النص التجريبي.</p></div>`;return}
+  $('booksGrid').innerHTML=list.map(b=>{
+    const p=Math.round(bookPercent(b.id)*100);
+    const cols=(b.collections||[]).map(id=>state.collections.find(c=>c.id===id)).filter(Boolean);
+    return `<article onclick="openDetail('${b.id}')" class="bg-white rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition cursor-pointer group">
+      <div class="h-44 relative" style="background:${b.cover?'#111':b.coverColor}">
+        ${b.cover?`<img src="${b.cover}" class="w-full h-full object-cover group-hover:scale-[1.03] transition duration-500">`:`<div class="h-full flex items-center justify-center text-7xl font-black text-white/90">${escapeHtml((b.title||'?').trim()[0]||'?')}</div>`}
+        <button onclick="event.stopPropagation();toggleFav('${b.id}')" class="absolute top-3 left-3 w-10 h-10 rounded-full bg-black/35 text-amber-300 text-xl backdrop-blur">${b.fav?'★':'☆'}</button>
+        <span class="absolute bottom-3 right-3 bg-black/50 text-white text-[11px] font-black px-2.5 py-1 rounded-full">${escapeHtml(b.format||'كتاب')}</span>
+        ${b.finished?'<span class="absolute bottom-3 left-3 bg-emerald-600 text-white text-[11px] font-black px-2.5 py-1 rounded-full">منتهي ✓</span>':''}
+      </div>
+      <div class="p-4">
+        <h3 class="font-black leading-6 line-clamp-2 min-h-[48px]">${escapeHtml(b.title)}</h3>
+        <p class="text-stone-400 text-sm truncate">${escapeHtml(b.author||'مؤلف غير معروف')}</p>
+        <div class="h-2 bg-stone-100 rounded-full overflow-hidden mt-3"><div class="h-full bg-emerald-500 rounded-full" style="width:${p}%"></div></div>
+        <div class="flex justify-between text-[11px] font-bold text-stone-500 mt-1.5"><span>${p}% مقروء</span><span>⏱ ${fmtDuration(b.totalReadingSec||0)}</span></div>
+        ${cols.length?`<div class="flex flex-wrap gap-1.5 mt-3">${cols.map(c=>`<span class="text-[10px] font-black px-2 py-1 rounded-full text-white" style="background:${c.color}">${escapeHtml(c.name)}</span>`).join('')}</div>`:''}
+        <div class="flex gap-2 mt-4">
+          <button onclick="event.stopPropagation();openReader('${b.id}')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-black text-sm">▶ أكمل القراءة</button>
+          <button onclick="event.stopPropagation();deleteBook('${b.id}')" class="px-3.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-xl font-black" title="حذف">🗑</button>
+        </div>
+      </div></article>`;
+  }).join('');
+}
+function renderLibrary(){renderListChips();renderStats();renderBooks()}
+function showStats(){$('statsSection').scrollIntoView({behavior:'smooth'})}
+function toggleFav(id){const b=state.books.find(x=>x.id===id);if(b){b.fav=!b.fav;persist();renderLibrary();if(currentDetailId===id&&currentView==='detail')renderDetail()}}
+function toggleFinished(id){const b=state.books.find(x=>x.id===id);if(b){b.finished=!b.finished;persist();renderDetail();showToast(b.finished?'أحسنت! تم وضع الكتاب في المنتهية ✓':'أعيد الكتاب لقيد القراءة')}}
+function deleteBook(id){
+  const b=state.books.find(x=>x.id===id);if(!b||!confirm('حذف «'+b.title+'» نهائياً مع تمييزاته وملاحظاته؟'))return;
+  state.books=state.books.filter(x=>x.id!==id);
+  state.highlights=state.highlights.filter(h=>h.bookId!==id);
+  state.notes=state.notes.filter(n=>n.bookId!==id);
+  state.vocab=state.vocab.filter(v=>v.bookId!==id);
+  delete state.progress[id];persist();backToLibrary();showToast('تم حذف الكتاب');
+}
+
+/* قوائم مخصصة */
+function openListModal(){$('newListName').value='';$('newListColor').value='#10b981';const m=$('listModal');m.classList.remove('hidden');m.classList.add('flex')}
+function hideListModal(){const m=$('listModal');m.classList.add('hidden');m.classList.remove('flex')}
+function saveList(){
+  const name=$('newListName').value.trim();if(!name)return showToast('اكتب اسم القائمة');
+  state.collections.push({id:uid('list'),name,color:$('newListColor').value});
+  persist();hideListModal();renderLibrary();showToast('تم إنشاء القائمة ✓');
+}
+function toggleCollection(bookId,listId,on){
+  const b=state.books.find(x=>x.id===bookId);if(!b)return;
+  b.collections=b.collections||[];
+  b.collections=on?[...new Set([...b.collections,listId])]:b.collections.filter(x=>x!==listId);
+  persist();
+}
+
+/* ============ FILE PARSING ============ */
+function computeMeta(book){
+  book.totalParas=0;book.totalWords=0;
+  book.chapters.forEach(ch=>{book.totalParas+=ch.paragraphs.length;ch.paragraphs.forEach(p=>book.totalWords+=(p.match(/\S+/g)||[]).length)});
+}
+function chunkParagraphs(paras,titlePrefix){
+  const chapters=[];const size=70;
+  for(let i=0;i<paras.length;i+=size)chapters.push({title:`${titlePrefix} ${chapters.length+1}`,paragraphs:paras.slice(i,i+size)});
+  return chapters.length?chapters:[{title:titlePrefix,paragraphs:['(نص فارغ)']}];
+}
+function parseTXT(text,fileName){
+  let title=fileName.replace(/\.[^.]+$/,''),author='—';
+  const first=text.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,3);
+  if(first.length&&first[0].length<90&&first[0].length>2)title=first[0];
+  const blocks=text.replace(/\r/g,'').split(/\n\s*\n/).map(s=>s.trim().replace(/\s+/g,' ')).filter(s=>s.length>1);
+  const lines=text.split('\n').map(s=>s.trim()).filter(s=>s.length>2);
+  const paras=blocks.length>=Math.max(8,lines.length/4)?blocks:lines;
+  return{title,author,chapters:chunkParagraphs(paras,'الفصل')};
+}
+function zipJoin(base,href){
+  try{href=decodeURIComponent(href.split('#')[0])}catch(e){}
+  if(href.startsWith('/'))return href.slice(1);
+  const parts=base?base.split('/').filter(Boolean):[];
+  href.split('/').forEach(p=>{if(p==='..')parts.pop();else if(p&&p!=='.')parts.push(p)});
+  return parts.join('/');
+}
+function findZip(zip,path){
+  if(zip.files[path])return path;
+  const base=path.split('/').pop().toLowerCase();
+  return Object.keys(zip.files).find(k=>k.toLowerCase().endsWith(base))||null;
+}
+function blobToThumb(blob){
+  return new Promise(resolve=>{
+    const url=URL.createObjectURL(blob),img=new Image();
+    img.onload=()=>{const max=420,s=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.max(1,img.width*s);c.height=Math.max(1,img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);resolve(c.toDataURL('image/jpeg',.82))};
+    img.onerror=()=>{URL.revokeObjectURL(url);resolve(null)};img.src=url;
+  });
+}
+async function parseEPUB(file){
+  const zip=await JSZip.loadAsync(file);
+  const opfPath=Object.keys(zip.files).find(p=>p.toLowerCase().endsWith('.opf'));
+  if(!opfPath)throw new Error('ملف EPUB غير صالح');
+  const base=opfPath.includes('/')?opfPath.slice(0,opfPath.lastIndexOf('/')):'';
+  const opf=new DOMParser().parseFromString(await zip.file(opfPath).async('string'),'text/xml');
+  const txt=tag=>{const e=opf.getElementsByTagName(tag)[0];return e?e.textContent.trim():''};
+  let title=txt('dc:title')||file.name.replace(/\.epub$/i,'');
+  let author=txt('dc:creator')||'—';
+  const manifest={};
+  [...opf.getElementsByTagName('item')].forEach(it=>{manifest[it.getAttribute('id')]={href:it.getAttribute('href'),props:it.getAttribute('properties')||'',type:it.getAttribute('media-type')||''}});
+  const spine=[...opf.getElementsByTagName('itemref')].map(r=>manifest[r.getAttribute('idref')]).filter(Boolean);
+  let cover=null;
+  try{
+    const coverItem=Object.values(manifest).find(m=>m.props.includes('cover-image'))||Object.values(manifest).find(m=>(m.type||'').startsWith('image/')&&/cover|title/i.test(m.href||''));
+    if(coverItem){const p=findZip(zip,zipJoin(base,coverItem.href));if(p){const buf=await zip.file(p).async('arraybuffer');cover=await blobToThumb(new Blob([buf],{type:coverItem.type||'image/jpeg'}))}}
+  }catch(e){}
+  const chapters=[];
+  for(const item of spine){
+    const p=findZip(zip,zipJoin(base,item.href));if(!p)continue;
+    const html=await zip.file(p).async('string');
+    const doc=new DOMParser().parseFromString(html,'text/html');
+    doc.querySelectorAll('script,style,noscript').forEach(e=>e.remove());
+    let chTitle='';const paras=[];
+    doc.querySelectorAll('h1,h2,h3,h4,p,li,blockquote').forEach(el=>{
+      if(el.tagName==='P'&&el.parentElement&&el.parentElement.closest('li,blockquote'))return;
+      const t=(el.textContent||'').trim().replace(/\s+/g,' ');
+      if(!t)return;
+      if(/^H[1-4]$/.test(el.tagName)&&!chTitle){chTitle=t;return}
+      if(paras[paras.length-1]!==t)paras.push(t);
+    });
+    if(paras.length)chapters.push({title:chTitle||`الفصل ${chapters.length+1}`,paragraphs:paras});
+  }
+  if(!chapters.length)throw new Error('لم يتم العثور على نص داخل EPUB');
+  return{title,author,cover,chapters};
+}
+async function parsePDF(file){
+  if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+  const pages=[];
+  for(let i=1;i<=pdf.numPages;i++){
+    const page=await pdf.getPage(i);const tc=await page.getTextContent();
+    let raw='';tc.items.forEach(it=>{raw+=it.str+(it.hasEOL?'\n':' ')});
+    pages.push(raw);
+  }
+  if(pages.join('').trim().length<120)throw new Error('يبدو أن PDF ممسوح كصورة بدون نص قابل للاستخراج');
+  const chapters=[];
+  for(let i=0;i<pages.length;i+=8){
+    const paras=[];let buf='';
+    pages.slice(i,i+8).join('\n').split('\n').forEach(line=>{
+      line=line.trim().replace(/\s+/g,' ');if(!line)return;
+      buf=buf?buf+' '+line:line;
+      if(buf.length>190){paras.push(buf);buf=''}
+    });
+    if(buf)paras.push(buf);
+    if(paras.length)chapters.push({title:`صفحات ${i+1}–${Math.min(i+8,pages.length)}`,paragraphs:paras});
+  }
+  return{title:file.name.replace(/\.pdf$/i,''),author:'—',chapters};
+}
+async function handleFiles(files){
+  for(const file of files){
+    try{
+      if(file.size>60*1024*1024){showToast('الملف كبير جداً (الحد 60MB)');continue}
+      showToast('جاري معالجة: '+file.name+' ...',6000);
+      const ext=(file.name.split('.').pop()||'').toLowerCase();
+      let parsed;
+      if(ext==='epub')parsed=await parseEPUB(file);
+      else if(ext==='pdf')parsed=await parsePDF(file);
+      else parsed=parseTXT(await file.text(),file.name);
+      const book={id:uid('book'),userId:currentUser.id,title:parsed.title||file.name,author:parsed.author||'—',
+        cover:parsed.cover||null,coverColor:coverColorFor(parsed.title||file.name),format:ext.toUpperCase(),
+        chapters:parsed.chapters,createdAt:Date.now(),lastReadAt:null,totalReadingSec:0,fav:false,finished:false,collections:[]};
+      computeMeta(book);state.books.unshift(book);await persistNow();renderLibrary();
+      showToast('تمت إضافة «'+book.title+'» ✓');
+    }catch(e){console.error(e);showToast('تعذّرت معالجة الملف: '+(e.message||file.name))}
+  }
+  $('fileInput').value='';
+}
+function createSampleBook(openIt){
+  let ex=state.books.find(b=>b.sample);
+  if(ex){if(openIt)openDetail(ex.id);return ex}
+  const book={id:uid('book'),userId:currentUser.id,sample:true,title:'Serendipity — رحلة المصادفات',author:'نص تجريبي للترجمة والتمييز',format:'تجريبي',
+    cover:null,coverColor:'#0f766e',createdAt:Date.now(),lastReadAt:null,totalReadingSec:0,fav:true,finished:false,collections:[],
+    chapters:[
+      {title:'Chapter 1 — A Chance Encounter',paragraphs:[
+        'On a rainy afternoon in a small coastal town, Layla found an old notebook beneath the seat of a train. It was not money or jewelry that made her heart race, but a single sentence written on the first page: serendipity is the art of finding what you were not searching for.',
+        'She had missed her train because she stopped to help an elderly woman carry her bags. That small delay felt annoying at the time, yet it changed the direction of her summer completely. Sometimes the road we lose leads us exactly where we belong.',
+        'Inside the notebook were maps, pressed flowers, and letters that had never been sent. Each page suggested that a stranger had once walked the same streets, looking for courage rather than treasure.',
+        'Layla decided to follow the final map, even though it led beyond the harbor and into a village where no train stopped. She packed light, carried the notebook in her bag, and promised herself only one day.',
+        'By sunset she understood that the journey was never about the notebook. It was about noticing the world again: the smell of rain on stone, the kindness of strangers, and the brief light before night.'
+      ]},
+      {title:'Chapter 2 — The Village of Letters',paragraphs:[
+        'The village post office kept letters that the sea wind had carried from passing ships. The postmaster, an ephemeral figure who appeared only at dawn, said every undelivered letter contained a life that had paused mid-sentence.',
+        'He gave Layla a letter addressed to nobody, written in blue ink. It spoke of forgiveness, of a brother who had waited twenty years, and of a house with a green door that faced the morning sun.',
+        'She delivered the letter before noon. The green door opened slowly, and an old man listened in silence until the last line, then smiled as if a long winter had ended in a single moment.',
+        'That evening, the notebook gained a new page in Layla\'s own handwriting. She wrote that serendipity is not luck alone; it is attention meeting opportunity and having the courage to knock.',
+        'When the train finally carried her home, she knew she had not found treasure. She had found something rarer: proof that an ordinary delay can become the beginning of a meaningful story.'
+      ]},
+      {title:'الفصل الثالث — ماذا تعلّمنا؟',paragraphs:[
+        'المصادفة الجميلة لا تعني أن الحظ وحده يصنع قصتنا، بل تعني أننا عندما ننتبه لمن حولنا قد تفتح لنا الحياة أبواباً لم نكن نبحث عنها أصلاً.',
+        'جرّب الآن أن تحدد أي كلمة إنجليزية في الفصول السابقة بلون مختلف، ثم اضغط عليها مرتين لترى الترجمة والمعنى والمثال. يمكنك أيضاً تحديد أي جملة ثم ترجمتها مباشرة.',
+        'ارفع بعد ذلك ملف TXT أو EPUB أو PDF خاص بك من زر «إضافة كتاب» وستجد قارئك يحفظ لك المكان والوقت والكلمات المهمة تلقائياً.'
+      ]}
+    ]};
+  computeMeta(book);state.books.unshift(book);persist();
+  showToast('تمت إضافة النص التجريبي ✓');
+  if(openIt)openDetail(book.id);
+  return book;
+}
+
+/* ============ DETAIL ============ */
+function backToLibrary(){currentView='library';currentDetailId=null;$('detailView').classList.add('hidden');$('libraryView').classList.remove('hidden');renderLibrary();window.scrollTo({top:0})}
+function openDetail(id){
+  currentView='detail';currentDetailId=id;
+  $('libraryView').classList.add('hidden');$('detailView').classList.remove('hidden');
+  detailTab='hl';detailHlQuery='';detailHlColor='all';renderDetail();window.scrollTo({top:0});
+}
+function setDetailTab(t){detailTab=t;renderDetail()}
+function renderDetail(){
+  const b=state.books.find(x=>x.id===currentDetailId);if(!b)return backToLibrary();
+  const p=Math.round(bookPercent(b.id)*100);
+  const prog=state.progress[b.id];
+  const hls=state.highlights.filter(h=>h.bookId===b.id);
+  const notes=state.notes.filter(n=>n.bookId===b.id);
+  const vocab=state.vocab.filter(v=>v.bookId===b.id);
+  $('detailView').innerHTML=`
+  <button onclick="backToLibrary()" class="font-bold text-stone-500 hover:text-stone-800 mb-4">‹ رجوع للمكتبة</button>
+  <div class="bg-white rounded-3xl shadow-sm overflow-hidden">
+    <div class="grid md:grid-cols-[220px_1fr]">
+      <div class="h-56 md:h-auto flex items-center justify-center text-8xl font-black text-white" style="background:${b.cover?'#111':b.coverColor}">${b.cover?`<img src="${b.cover}" class="w-full h-full object-cover">`:escapeHtml((b.title||'?')[0])}</div>
+      <div class="p-6">
+        <div class="flex flex-wrap items-start gap-2">
+          <h2 class="text-3xl font-black flex-1 leading-snug">${escapeHtml(b.title)}</h2>
+          <button onclick="toggleFav('${b.id}')" class="text-3xl text-amber-500">${b.fav?'★':'☆'}</button>
+        </div>
+        <p class="text-stone-500 mt-1">${escapeHtml(b.author||'')} • ${escapeHtml(b.format||'')} • ${b.chapters.length} فصل • ${b.totalParas||0} فقرة • ${fmtDuration(b.totalWords?b.totalWords/180*60:0)} تقريباً للقراءة الكاملة</p>
+        <div class="h-3 bg-stone-100 rounded-full overflow-hidden mt-5"><div class="h-full bg-emerald-500" style="width:${p}%"></div></div>
+        <div class="flex justify-between text-xs font-bold text-stone-500 mt-1.5"><span>التقدم ${p}%</span><span>آخر قراءة: ${prog?new Date(prog.updatedAt).toLocaleString('ar'):'—'}</span></div>
+        ${prog&&prog.lastWord?`<div class="mt-3 bg-emerald-50 border border-emerald-100 rounded-2xl px-4 py-2.5 text-sm">📌 ستكمل من: <b>${escapeHtml(prog.lastWord)}</b> — الفصل ${(prog.chapterIdx||0)+1}${prog.paraIdx!=null?'، فقرة '+(prog.paraIdx+1):''}</div>`:''}
+        <div class="flex flex-wrap gap-2 mt-5">
+          <button onclick="openReader('${b.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-2xl font-black">▶ ${p?'أكمل القراءة':'ابدأ القراءة'}</button>
+          <button onclick="translateBookModal('${b.id}')" class="bg-sky-600 hover:bg-sky-700 text-white px-5 py-3 rounded-2xl font-black">🌐 ترجمة نسخة جديدة</button>
+          <button onclick="toggleFinished('${b.id}')" class="px-5 py-3 rounded-2xl font-bold ${b.finished?'bg-emerald-100 text-emerald-800':'bg-stone-100'}">${b.finished?'✓ منتهي':'وضع كمنتهي'}</button>
+          <button onclick="exportBookMd('${b.id}')" class="px-5 py-3 rounded-2xl bg-stone-100 hover:bg-stone-200 font-bold">⬇ تصدير التمييزات والملاحظات</button>
+          <button onclick="deleteBook('${b.id}')" class="px-5 py-3 rounded-2xl bg-red-50 text-red-600 font-bold">حذف الكتاب</button>
+        </div>
+        <div class="mt-6">
+          <div class="text-sm font-black mb-2">قوائم هذا الكتاب</div>
+          <div class="flex flex-wrap gap-2">${state.collections.map(c=>{const on=(b.collections||[]).includes(c.id);return `<label class="flex items-center gap-2 border rounded-full px-3 py-2 text-sm font-bold cursor-pointer ${on?'bg-stone-900 text-white border-stone-900':''}"><input type="checkbox" ${on?'checked':''} onchange="toggleCollection('${b.id}','${c.id}',this.checked);renderDetail()" class="accent-emerald-500"><span class="w-3 h-3 rounded-full" style="background:${c.color}"></span>${escapeHtml(c.name)}</label>`}).join('')||'<span class="text-sm text-stone-400">أنشئ قائمة من المكتبة أولاً</span>'}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 my-4">
+    <div class="bg-white rounded-3xl p-4 shadow-sm"><div class="text-xs text-stone-400 font-bold">وقت قراءة الكتاب</div><div class="text-2xl font-black mt-1">⏱ ${fmtDuration(b.totalReadingSec||0)}</div></div>
+    <div class="bg-white rounded-3xl p-4 shadow-sm"><div class="text-xs text-stone-400 font-bold">كلمات الكتاب</div><div class="text-2xl font-black mt-1">${(b.totalWords||0).toLocaleString('ar')}</div></div>
+    <div class="bg-white rounded-3xl p-4 shadow-sm"><div class="text-xs text-stone-400 font-bold">تمييزات</div><div class="text-2xl font-black mt-1">🎨 ${hls.length}</div></div>
+    <div class="bg-white rounded-3xl p-4 shadow-sm"><div class="text-xs text-stone-400 font-bold">كلمات محفوظة</div><div class="text-2xl font-black mt-1">🌐 ${vocab.length}</div></div>
+  </div>
+  <div class="bg-white rounded-3xl p-5 shadow-sm mb-4"><h3 class="font-black mb-1">وقت قراءة هذا الكتاب — آخر 7 أيام</h3><div class="flex items-end gap-2 h-32 pt-3">${chartHTML(state.stats.bookDaily[b.id]||{})}</div></div>
+  <div class="bg-white rounded-3xl shadow-sm overflow-hidden">
+    <div class="flex border-b overflow-x-auto">
+      ${[['hl','🎨 التمييزات ('+hls.length+')'],['notes','📝 الملاحظات ('+notes.length+')'],['vocab','🌐 كلماتي ('+vocab.length+')']].map(([k,label])=>`<button onclick="setDetailTab('${k}')" class="flex-1 whitespace-nowrap px-5 py-4 font-black text-sm ${detailTab===k?'text-emerald-700 border-b-4 border-emerald-600 bg-emerald-50/60':'text-stone-400'}">${label}</button>`).join('')}
+    </div>
+    <div id="detailList" class="p-4"></div>
+  </div>`;
+  renderDetailList();
+}
+function renderDetailList(){
+  const box=$('detailList');if(!box)return;
+  const b=state.books.find(x=>x.id===currentDetailId);if(!b)return;
+  if(detailTab==='hl'){
+    let hls=state.highlights.filter(h=>h.bookId===b.id).sort((a,c)=>c.createdAt-a.createdAt);
+    const colors=[...new Set(hls.map(h=>h.color))];
+    if(detailHlColor!=='all')hls=hls.filter(h=>h.color===detailHlColor);
+    if(detailHlQuery)hls=hls.filter(h=>h.text.toLowerCase().includes(detailHlQuery.toLowerCase()));
+    box.innerHTML=`
+      <div class="flex flex-col md:flex-row gap-2 mb-4">
+        <input value="${escapeHtml(detailHlQuery)}" oninput="detailHlQuery=this.value;renderDetailList()" placeholder="🔎 ابحث في التمييزات..." class="flex-1 border rounded-2xl px-4 py-3 outline-none focus:ring-2 ring-emerald-500">
+        <div class="flex gap-1.5 items-center flex-wrap">
+          <button onclick="detailHlColor='all';renderDetail()" class="px-3 py-2 rounded-full text-xs font-black ${detailHlColor==='all'?'bg-stone-900 text-white':'bg-stone-100'}">الكل</button>
+          ${colors.map(c=>`<button onclick="detailHlColor='${c}';renderDetail()" title="${c}" class="w-8 h-8 rounded-full border-4 ${detailHlColor===c?'border-stone-900':'border-transparent'}" style="background:${c}"></button>`).join('')}
+        </div>
+      </div>
+      ${hls.length?hls.map(h=>{const note=state.notes.find(n=>n.highlightId===h.id);return `<div class="border rounded-2xl p-4 mb-3 flex gap-3 hover:shadow-md transition cursor-pointer" onclick="openReader('${b.id}',{chapterIdx:${h.chapterIdx},paraIdx:${h.paraIdx},highlightId:'${h.id}'})">
+        <span class="w-2.5 rounded-full shrink-0" style="background:${h.color}"></span>
+        <div class="flex-1 min-w-0"><p class="leading-7 font-semibold" dir="auto">${escapeHtml(h.text)}</p>
+        <div class="flex flex-wrap gap-2 mt-2 text-[11px] font-bold"><span class="bg-stone-100 px-2.5 py-1 rounded-full">فصل ${h.chapterIdx+1} • فقرة ${h.paraIdx+1}</span><span class="px-2.5 py-1 rounded-full" style="background:${h.color}33">${escapeHtml(h.label||'عام')}</span>${note?'<span class="bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full">📝 له ملاحظة</span>':''}</div>
+        ${note?`<p class="text-sm text-stone-500 mt-2 leading-6">📝 ${escapeHtml(note.content)}</p>`:''}</div>
+        <button onclick="event.stopPropagation();deleteHighlight('${h.id}')" class="text-red-500 font-black shrink-0">✕</button></div>`}).join(''):'<div class="text-center text-stone-400 py-10">لا توجد تمييزات بعد. حدّد أي نص أثناء القراءة واختر لوناً.</div>'}`;
+  } else if(detailTab==='notes'){
+    const notes=state.notes.filter(n=>n.bookId===b.id).sort((a,c)=>c.updatedAt-a.updatedAt);
+    box.innerHTML=notes.length?notes.map(n=>`<div class="border rounded-2xl p-4 mb-3 flex gap-3 hover:shadow-md transition cursor-pointer" onclick="openReader('${b.id}',{chapterIdx:${n.chapterIdx},paraIdx:${n.paraIdx},highlightId:${n.highlightId?`'${n.highlightId}'`:'null'}})">
+      <div class="text-2xl">📝</div><div class="flex-1 min-w-0"><p class="leading-7" dir="auto">${escapeHtml(n.content)}</p>
+      <p class="text-xs text-stone-400 font-bold mt-2">على: «${escapeHtml((n.text||'').slice(0,90))}» • فصل ${n.chapterIdx+1} فقرة ${n.paraIdx+1} • ${new Date(n.updatedAt).toLocaleString('ar')}</p></div>
+      <button onclick="event.stopPropagation();deleteNote('${n.id}')" class="text-red-500 font-black shrink-0">✕</button></div>`).join(''):'<div class="text-center text-stone-400 py-10">لا توجد ملاحظات بعد.</div>';
+  } else {
+    const vocab=state.vocab.filter(v=>v.bookId===b.id).sort((a,c)=>c.createdAt-a.createdAt);
+    box.innerHTML=vocab.length?`<div class="grid md:grid-cols-2 gap-3">${vocab.map(v=>`<div class="border rounded-2xl p-4 hover:shadow-md transition">
+      <div class="flex items-start gap-2"><div class="flex-1 min-w-0"><div class="font-black text-lg" dir="auto">${escapeHtml(v.word)}</div><div class="text-emerald-700 font-bold" dir="auto">${escapeHtml(v.translation||'')}</div>
+      ${v.example?`<div class="text-sm text-stone-500 mt-2 leading-6" dir="auto">“${escapeHtml(v.example)}”</div>`:''}</div>
+      <button onclick="speakWord('${escapeHtml(v.word).replace(/'/g,"\\'")}')" class="bg-stone-900 text-white w-9 h-9 rounded-full shrink-0">🔊</button>
+      <button onclick="deleteVocab('${v.id}')" class="text-red-500 font-black">✕</button></div></div>`).join('')}</div>`:'<div class="text-center text-stone-400 py-10">اضغط على أي كلمة إنجليزية أثناء القراءة واحفظها هنا.</div>';
+  }
+}
+function deleteHighlight(id){state.highlights=state.highlights.filter(h=>h.id!==id);state.notes=state.notes.filter(n=>n.highlightId!==id);persist();renderDetail();showToast('تم حذف التمييز')}
+function deleteNote(id){state.notes=state.notes.filter(n=>n.id!==id);persist();renderDetail();if(currentBook)renderSide();showToast('تم حذف الملاحظة')}
+function deleteVocab(id){state.vocab=state.vocab.filter(v=>v.id!==id);persist();renderDetail();if(currentBook)renderSide()}
+function exportBookMd(bookId){
+  const b=state.books.find(x=>x.id===bookId);if(!b)return;
+  let md=`# ${b.title}\n\nالمؤلف: ${b.author||''}\n\n`;
+  md+='## التمييزات\n\n';
+  state.highlights.filter(h=>h.bookId===bookId).forEach(h=>{
+    const note=state.notes.find(n=>n.highlightId===h.id);
+    md+=`- **فصل ${h.chapterIdx+1}، فقرة ${h.paraIdx+1}** (${h.label||'عام'}): «${h.text}»${note?'\n  - 📝 '+note.content:''}\n`;
+  });
+  md+='\n## الملاحظات\n\n';
+  state.notes.filter(n=>n.bookId===bookId).forEach(n=>{md+=`- **فصل ${n.chapterIdx+1}، فقرة ${n.paraIdx+1}**: ${n.content}\n`});
+  md+='\n## كلماتي\n\n';
+  state.vocab.filter(v=>v.bookId===bookId).forEach(v=>{md+=`- **${v.word}** = ${v.translation||''}${v.example?' — “'+v.example+'”':''}\n`});
+  download(b.title.replace(/[\\/:*?"<>|]/g,'')+'-ملاحظات.md',md,'text/markdown;charset=utf-8');
+  showToast('تم تصدير ملف الملاحظات ✓');
+}
+
+/* ============ READER ============ */
+let currentBook=null,currentChapterIdx=0,lastSelection=null,sideTab='hl';
+let readerTimer=null,sessionActiveSec=0,pendingSec=0;
+const PRESET_COLORS=['#ffd54f','#ff8a65','#81c784','#64b5f6','#b39ddb','#f48fb1'];
+const FONT_MAP={amiri:"'Amiri',serif",cairo:"'Cairo',sans-serif",merri:"'Merriweather',serif",georgia:"Georgia,'Times New Roman',serif"};
+function applyReaderSettings(){
+  if(!state)return;const s=state.settings.reader;
+  $('readerWrap').style.maxWidth=s.width+'px';
+  $('readerContent').style.fontSize=s.fontSize+'px';
+  $('readerContent').style.lineHeight=s.lineHeight;
+  $('readerContent').style.fontFamily=FONT_MAP[s.font]||FONT_MAP.amiri;
+  $('readerOverlay').dataset.theme=s.theme;
+  if($('fontSizeRange')){$('fontSizeRange').value=s.fontSize;$('fsLabel').textContent=s.fontSize;$('lineHeightRange').value=s.lineHeight;$('fontSelect').value=s.font;$('widthSelect').value=String(s.width)}
+}
+function setTheme(t){state.settings.reader.theme=t;applyReaderSettings();persist()}
+function toggleSettings(){$('settingsPanel').classList.toggle('hidden')}
+function fmtClock(sec){const m=Math.floor(sec/60),s=sec%60;return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')}
+function flushReadingStats(){
+  if(!pendingSec||!currentBook&&!currentDetailId)return;
+  const book=currentBook||state.books.find(b=>b.id===currentDetailId);if(!book){pendingSec=0;return}
+  const k=dateKey();
+  state.stats.daily[k]=(state.stats.daily[k]||0)+pendingSec;
+  state.stats.bookDaily[book.id]=state.stats.bookDaily[book.id]||{};
+  state.stats.bookDaily[book.id][k]=(state.stats.bookDaily[book.id][k]||0)+pendingSec;
+  book.totalReadingSec=(book.totalReadingSec||0)+pendingSec;
+  pendingSec=0;persist();
+}
+function startTimer(){
+  if(readerTimer)return;
+  readerTimer=setInterval(()=>{
+    if($('readerOverlay').style.display==='none'||document.hidden)return;
+    sessionActiveSec++;pendingSec++;
+    $('readerTimer').textContent='⏱ '+fmtClock(sessionActiveSec);
+    if(pendingSec>=10)flushReadingStats();
+  },1000);
+}
+function cumulativeBefore(book,chIdx){let n=0;for(let i=0;i<chIdx;i++)n+=book.chapters[i].paragraphs.length;return n}
+function overallPercent(book,chIdx,pIdx){if(!book.totalParas)return 0;return Math.min(1,(cumulativeBefore(book,chIdx)+(pIdx+1))/book.totalParas)}
+function renderTextWithHighlights(text,hs){
+  if(!hs.length)return escapeHtml(text);
+  let out='',last=0;
+  [...hs].sort((a,b)=>a.start-b.start).forEach(h=>{
+    if(h.start<last)return;
+    out+=escapeHtml(text.slice(last,h.start));
+    const safeCol=/#^[0-9a-fA-F]{6}$/.test(h.color)?h.color:'#ffd54f';
+    out+=`<mark data-hid="${h.id}" style="background:${safeCol}66;border-bottom:2px solid ${safeCol}" title="${escapeHtml(h.label||'')}">${escapeHtml(text.slice(h.start,h.end))}</mark>`;
+    last=h.end;
+  });
+  out+=escapeHtml(text.slice(last));
+  return out;
+}
+function scrollToPara(pIdx){
+  const el=$('readerContent').querySelector(`p[data-p="${pIdx}"]`);if(!el)return;
+  $('readerScroll').scrollTop=Math.max(0,el.offsetTop-90);
+}
+function renderChapter(idx,jump=null){
+  if(!currentBook||!currentBook.chapters[idx])return;
+  currentChapterIdx=idx;
+  const ch=currentBook.chapters[idx];
+  const prog=state.progress[currentBook.id];
+  $('readerBookTitle').textContent=currentBook.title;
+  $('readerChapterInfo').textContent=`الفصل ${idx+1} من ${currentBook.chapters.length} • ${ch.title||''}`;
+  $('chapterTitle').textContent=ch.title||`الفصل ${idx+1}`;
+  $('readerContent').innerHTML=ch.paragraphs.map((text,pIdx)=>{
+    const hs=state.highlights.filter(h=>h.bookId===currentBook.id&&h.chapterIdx===idx&&h.paraIdx===pIdx);
+    const isLast=prog&&prog.chapterIdx===idx&&prog.paraIdx===pIdx;
+    return `<p data-ch="${idx}" data-p="${pIdx}" dir="auto" class="${isLast?'last-read':''}">${renderTextWithHighlights(text,hs)}</p>`;
+  }).join('');
+  $('prevChBtn').disabled=idx<=0;
+  $('nextChBtn').disabled=idx>=currentBook.chapters.length-1;
+  const pct=overallPercent(currentBook,idx,0);
+  $('readerPercent').textContent='الفصل '+Math.round((idx+ (currentBook.chapters[idx].paragraphs.length?0:0))/currentBook.chapters.length*100)+'%';
+  $('readerProgressBar').style.width=(pct*100)+'%';
+  requestAnimationFrame(()=>{
+    if(jump&&jump.highlightId){
+      const mark=$('readerContent').querySelector(`mark[data-hid="${jump.highlightId}"]`);
+      if(mark){$('readerScroll').scrollTop=Math.max(0,mark.offsetParent.offsetTop+ (mark.closest('p')?.offsetTop||0)-110);mark.classList.add('hl-flash');setTimeout(()=>mark.classList.remove('hl-flash'),2600)}
+      else if(jump.paraIdx!=null)scrollToPara(jump.paraIdx);
+    } else if(jump&&jump.paraIdx!=null){scrollToPara(jump.paraIdx);const p=$('readerContent').querySelector(`p[data-p="${jump.paraIdx}"]`);if(p){p.classList.add('hl-flash');setTimeout(()=>p.classList.remove('hl-flash'),2000)}}
+    else if(jump&&jump.preserveScroll!=null){$('readerScroll').scrollTop=jump.preserveScroll}
+    else if(prog&&prog.chapterIdx===idx&&prog.scrollTop){$('readerScroll').scrollTop=prog.scrollTop}
+    else{$('readerScroll').scrollTop=0}
+  });
+  if(!$('sidePanel').classList.contains('hidden'))renderSide();
+}
+function openReader(bookId,target=null){
+  const book=state.books.find(b=>b.id===bookId);if(!book)return;
+  if(currentBook&&currentBook.id!==book.id)flushReadingStats();
+  currentBook=book;book.lastReadAt=Date.now();
+  const ov=$('readerOverlay');ov.classList.remove('hidden');ov.style.display='flex';
+  document.body.style.overflow='hidden';
+  sessionActiveSec=0;$('readerTimer').textContent='⏱ 00:00';startTimer();
+  applyReaderSettings();
+  const prog=state.progress[book.id];
+  const chIdx=target?.chapterIdx??prog?.chapterIdx??0;
+  renderChapter(Math.max(0,Math.min(chIdx,book.chapters.length-1)),target);
+  if(!target&&prog&&prog.lastWord)setTimeout(()=>showToast('رجعت من آخر كلمة قريتها: «'+prog.lastWord+'» ✓'),500);
+  hideSelBar();closeTranslate();
+}
+function captureProgress(){
+  if(!currentBook)return null;
+  const sc=$('readerScroll');const ps=[...$('readerContent').querySelectorAll('p[data-p]')];
+  let cur=ps[0];
+  for(const p of ps){if(p.offsetTop<=sc.scrollTop+190)cur=p;else break}
+  const pIdx=cur?parseInt(cur.dataset.p):0;
+  const para=currentBook.chapters[currentChapterIdx]?.paragraphs[pIdx]||'';
+  const words=para.trim().split(/\s+/).filter(Boolean);
+  const lastWord=words.length?words[words.length-1].replace(/[.,;:!?«»"()]/g,''):'';
+  const pct=overallPercent(currentBook,currentChapterIdx,pIdx);
+  state.progress[currentBook.id]={chapterIdx:currentChapterIdx,paraIdx:pIdx,scrollTop:sc.scrollTop,percent:pct,lastWord,updatedAt:Date.now()};
+  currentBook.lastReadAt=Date.now();
+  if(pct>=0.995)currentBook.finished=true;
+  $('readerPercent').textContent=Math.round(pct*100)+'% من الكتاب';
+  $('readerProgressBar').style.width=(pct*100)+'%';
+  if(lastWord)$('readerLastWord').textContent='آخر كلمة: '+lastWord;
+  return state.progress[currentBook.id];
+}
+const captureAndPersist=debounce(()=>{if(captureProgress())persist()},450);
+function closeReader(silent=false){
+  if(!currentBook){$('readerOverlay').style.display='none';return}
+  captureProgress();flushReadingStats();persistNow();
+  $('readerOverlay').style.display='none';$('readerOverlay').classList.add('hidden');
+  document.body.style.overflow='';hideSelBar();closeTranslate();$('settingsPanel').classList.add('hidden');
+  currentBook=null;
+  if(!silent){if(currentView==='detail'&&currentDetailId)renderDetail();else renderLibrary()}
+}
+function navChapter(dir){
+  const next=currentChapterIdx+dir;
+  if(next<0||!currentBook||next>=currentBook.chapters.length)return;
+  captureProgress();persist();
+  renderChapter(next,{preserveScroll:0});
+  $('readerScroll').scrollTop=0;
+}
+function toggleSide(){
+  const p=$('sidePanel');p.classList.toggle('hidden');
+  if(!p.classList.contains('hidden'))renderSide();
+}
+function setSideTab(t){sideTab=t;renderSide()}
+function renderSide(){
+  if(!currentBook)return;
+  const b=currentBook;
+  const hls=state.highlights.filter(h=>h.bookId===b.id).sort((a,c)=>c.createdAt-a.createdAt);
+  const notes=state.notes.filter(n=>n.bookId===b.id).sort((a,c)=>c.updatedAt-a.updatedAt);
+  const vocab=state.vocab.filter(v=>v.bookId===b.id).sort((a,c)=>c.createdAt-a.createdAt);
+  const tabs=[['hl','🎨 تمييز '+hls.length],['notes','📝 ملاحظات '+notes.length],['vocab','🌐 كلماتي '+vocab.length],['toc','☰ الفهرس']];
+  $('sideTabs').innerHTML=tabs.map(([k,l])=>`<button onclick="setSideTab('${k}')" class="flex-1 whitespace-nowrap px-3 py-3.5 text-xs font-black ${sideTab===k?'text-emerald-700 border-b-4 border-emerald-600 bg-emerald-50/70':'text-stone-400'}">${l}</button>`).join('');
+  let html='';
+  if(sideTab==='hl'){
+    html=hls.length?hls.map(h=>{const note=notes.find(n=>n.highlightId===h.id);return `<div onclick="jumpToPara(${h.chapterIdx},${h.paraIdx},'${h.id}')" class="border rounded-2xl p-3.5 mb-2.5 cursor-pointer hover:shadow-md transition flex gap-2.5"><span class="w-2 rounded-full shrink-0" style="background:${h.color}"></span><div class="flex-1 min-w-0"><p class="text-sm leading-6 font-semibold" dir="auto">${escapeHtml(h.text)}</p><p class="text-[11px] text-stone-400 font-bold mt-1">فصل ${h.chapterIdx+1} • فقرة ${h.paraIdx+1} • ${escapeHtml(h.label||'عام')}</p>${note?`<p class="text-xs text-amber-800 bg-amber-50 rounded-xl p-2 mt-2 leading-5">📝 ${escapeHtml(note.content)}</p>`:''}<div class="flex gap-1.5 mt-2"><button onclick="event.stopPropagation();openNoteForHighlight('${h.id}')" class="text-[11px] font-black bg-stone-100 px-2.5 py-1.5 rounded-full">📝 ملاحظة</button><button onclick="event.stopPropagation();deleteHighlightSide('${h.id}')" class="text-[11px] font-black bg-red-50 text-red-600 px-2.5 py-1.5 rounded-full">حذف</button></div></div></div>`}).join(''):'<div class="text-center text-stone-400 py-10 text-sm">حدّد أي نص في الصفحة واختر لوناً وسيظهر هنا.</div>';
+  } else if(sideTab==='notes'){
+    html=notes.length?notes.map(n=>`<div onclick="jumpToPara(${n.chapterIdx},${n.paraIdx},${n.highlightId?`'${n.highlightId}'`:'null'})" class="border rounded-2xl p-3.5 mb-2.5 cursor-pointer hover:shadow-md transition"><p class="text-sm leading-6" dir="auto">${escapeHtml(n.content)}</p><p class="text-[11px] text-stone-400 font-bold mt-1.5">«${escapeHtml((n.text||'').slice(0,70))}» • فصل ${n.chapterIdx+1}</p></div>`).join(''):'<div class="text-center text-stone-400 py-10 text-sm">لا ملاحظات بعد. حدّد نصاً واضغط «ملاحظة».</div>';
+  } else if(sideTab==='vocab'){
+    html=vocab.length?vocab.map(v=>`<div class="border rounded-2xl p-3.5 mb-2.5 flex gap-2"><div class="flex-1 min-w-0"><div class="font-black" dir="auto">${escapeHtml(v.word)}</div><div class="text-sm text-emerald-700 font-bold" dir="auto">${escapeHtml(v.translation||'')}</div>${v.example?`<div class="text-xs text-stone-500 mt-1 leading-5" dir="auto">“${escapeHtml(v.example)}”</div>`:''}</div><button onclick="speakWord('${escapeHtml(v.word).replace(/'/g,"\\'")}')" class="bg-stone-900 text-white w-9 h-9 rounded-full shrink-0">🔊</button></div>`).join(''):'<div class="text-center text-stone-400 py-10 text-sm">اضغط كلمة إنجليزية واحفظها وستظهر هنا.</div>';
+  } else {
+    html=b.chapters.map((ch,i)=>{const pct=Math.round(overallPercent(b,i,(ch.paragraphs.length||1)-1)*100);return `<button onclick="jumpToPara(${i},0,null)" class="w-full text-right border rounded-2xl p-3.5 mb-2 hover:shadow-md transition ${i===currentChapterIdx?'border-emerald-500 bg-emerald-50/60':''}"><div class="font-bold text-sm leading-6" dir="auto">${escapeHtml(ch.title||('الفصل '+(i+1)))}</div><div class="text-[11px] text-stone-400 font-bold mt-1">حتى ${pct}% • ${ch.paragraphs.length} فقرة</div></button>`}).join('');
+  }
+  $('sideContent').innerHTML=`<div class="text-xs text-stone-400 leading-5 mb-3 px-1">⏱ وقت هذا الكتاب: <b class="text-stone-700">${fmtDuration(b.totalReadingSec||0)}</b> — يُحفظ موضعك تلقائياً أثناء التمرير.</div>`+html;
+}
+function jumpToPara(ch,pIdx,hlId){
+  captureProgress();
+  if(ch!==currentChapterIdx)renderChapter(ch,{paraIdx:pIdx,highlightId:hlId});
+  else{
+    scrollToPara(pIdx);
+    const mark=hlId?$('readerContent').querySelector(`mark[data-hid="${hlId}"]`):null;
+    const el=mark||$('readerContent').querySelector(`p[data-p="${pIdx}"]`);
+    if(el){el.classList.add('hl-flash');setTimeout(()=>el.classList.remove('hl-flash'),2400)}
+  }
+  if(window.innerWidth<768)$('sidePanel').classList.add('hidden');
+}
+function deleteHighlightSide(id){state.highlights=state.highlights.filter(h=>h.id!==id);state.notes=state.notes.filter(n=>n.highlightId!==id);persist();renderChapter(currentChapterIdx,{preserveScroll:$('readerScroll').scrollTop});renderSide()}
+
+/* ============ SELECTION / HIGHLIGHT ============ */
+function textOffsetWithin(pEl,node,offset){
+  let total=0;const w=document.createWalker(pEl,NodeFilter.SHOW_TEXT);let n;
+  while(n=w.nextNode()){if(n===node)return total+offset;total+=n.nodeValue.length}
+  return total;
+}
+function getSelectionInfo(){
+  const sel=window.getSelection();if(!sel||sel.isCollapsed||!sel.rangeCount)return null;
+  const range=sel.getRangeAt(0);
+  const findP=node=>{const el=node.nodeType===1?node:node.parentElement;return el?el.closest('p[data-p]'):null};
+  const p=findP(range.startContainer);if(!p||!$('readerContent').contains(p))return null;
+  let s=textOffsetWithin(p,range.startContainer,range.startOffset);
+  let e=textOffsetWithin(p,range.endContainer,range.endOffset);
+  if(s>e){const tmp=s;s=e;e=tmp}
+  const pIdx=parseInt(p.dataset.p),chIdx=parseInt(p.dataset.ch);
+  const full=currentBook.chapters[chIdx].paragraphs[pIdx]||'';
+  return{bookId:currentBook.id,chapterIdx:chIdx,paraIdx:pIdx,start:s,end:e,text:full.slice(s,e),paraText:full,range};
+}
+function positionSelBar(rect){
+  const bar=$('selBar');bar.style.visibility='hidden';bar.style.display='flex';
+  const bw=bar.offsetWidth,bh=bar.offsetHeight;
+  let left=Math.max(8,Math.min(rect.left+rect.width/2-bw/2,window.innerWidth-bw-8));
+  let top=rect.bottom+10;if(top+bh>window.innerHeight-8)top=Math.max(8,rect.top-bh-10);
+  bar.style.left=left+'px';bar.style.top=top+'px';bar.style.visibility='visible';
+}
+function hideSelBar(){const b=$('selBar');if(b)b.style.display='none'}
+function showSelBar(info){
+  if(!info||!info.text.trim())return hideSelBar();
+  lastSelection=info;
+  const rect=info.range.getBoundingClientRect();
+  if(rect.width||rect.height)positionSelBar(rect);else{const b=$('selBar');b.style.display='flex';b.style.left='12px';b.style.top='auto';b.style.bottom='90px'}
+}
+document.addEventListener('selectionchange',()=>{
+  if(!currentBook||$('readerOverlay').style.display==='none')return;
+  const info=getSelectionInfo();
+  if(info&&info.text.trim()){showSelBar(info);return}
+  setTimeout(()=>{const bar=$('selBar');if(bar&&bar.style.display!=='none'&&!bar.contains(document.activeElement)&&!bar.matches(':hover'))hideSelBar()},220);
+});
+function applyHighlight(color){
+  const s=lastSelection||getSelectionInfo();if(!s)return showToast('حدّد نصاً أولاً');
+  const label=$('hlCategory').value;
+  const existing=state.highlights.find(h=>h.bookId===s.bookId&&h.chapterIdx===s.chapterIdx&&h.paraIdx===s.paraIdx&&h.start===s.start&&h.end===s.end);
+  if(existing){existing.color=color;existing.label=label}
+  else state.highlights.unshift({id:uid('hl'),userId:currentUser.id,bookId:s.bookId,chapterIdx:s.chapterIdx,paraIdx:s.paraIdx,start:s.start,end:s.end,text:s.text,color,label,createdAt:Date.now()});
+  persist();hideSelBar();window.getSelection()?.removeAllRanges();
+  renderChapter(currentChapterIdx,{preserveScroll:$('readerScroll').scrollTop});
+  if(!$('sidePanel').classList.contains('hidden'))renderSide();
+  showToast('تم حفظ التمييز ✓');
+}
+function copySelection(){const s=lastSelection;if(s)copyText(s.text);hideSelBar()}
+
+/* ملحوظة: الضغط على كلمة = ترجمة */
+$('readerContent').addEventListener('dblclick',()=>{
+  setTimeout(()=>{const info=getSelectionInfo();if(info&&info.text.trim()&&info.text.split(/\s+/).length===1)openTranslate(info.text,info.range.getBoundingClientRect(),info.paraText)},60);
+});
+$('readerContent').addEventListener('click',e=>{
+  const sel=window.getSelection();if(sel&&!sel.isCollapsed&&sel.toString().trim())return;
+  if(!document.caretRangeFromPoint)return;
+  try{
+    const range=document.caretRangeFromPoint(e.clientX,e.clientY);
+    if(!range||range.startContainer.nodeType!==3)return;
+    const node=range.startContainer,off=range.startOffset,text=node.nodeValue;
+    const isWordChar=c=>/[\w\u0600-\u06FF'-]/.test(c);
+    let a=off,b=off;while(a>0&&isWordChar(text[a-1]))a--;while(b<text.length&&isWordChar(text[b]))b++;
+    const word=text.slice(a,b).trim();
+    if(word.length>1){
+      const pEl=node.parentElement.closest('p[data-p]');
+      const rect=range.getBoundingClientRect();
+      openTranslate(word,rect,pEl?pEl.textContent:null);
+    }
+  }catch(err){}
+});
+$('readerContent').addEventListener('touchend',()=>setTimeout(()=>{const info=getSelectionInfo();if(info&&info.text.trim().split(/\s+/).length===1&&info.text.length<=24){/* يظهر شريط الأدوات، والترجمة بزر واحد */}},300));
+
+/* ============ NOTES ============ */
+let pendingNote=null,editingNoteId=null,pendingHighlightId=null;
+function showNoteModal(){const m=$('noteModal');m.classList.remove('hidden');m.classList.add('flex');setTimeout(()=>$('noteText').focus(),80)}
+function hideNoteModal(){const m=$('noteModal');m.classList.add('hidden');m.classList.remove('flex')}
+function openNoteForSelection(){
+  const s=lastSelection||getSelectionInfo();if(!s)return showToast('حدّد نصاً أولاً');
+  pendingNote=s;editingNoteId=null;pendingHighlightId=null;
+  const ex=state.notes.find(n=>n.bookId===s.bookId&&n.chapterIdx===s.chapterIdx&&n.paraIdx===s.paraIdx&&n.start===s.start&&n.end===s.end);
+  if(ex){editingNoteId=ex.id;$('noteText').value=ex.content}else $('noteText').value='';
+  $('noteContext').textContent='«'+s.text+'»';hideSelBar();showNoteModal();
+}
+function openNoteForHighlight(hid){
+  const h=state.highlights.find(x=>x.id===hid);if(!h)return;
+  pendingNote={bookId:h.bookId,chapterIdx:h.chapterIdx,paraIdx:h.paraIdx,start:h.start,end:h.end,text:h.text};
+  pendingHighlightId=hid;
+  const ex=state.notes.find(n=>n.highlightId===hid);
+  editingNoteId=ex?ex.id:null;$('noteText').value=ex?ex.content:'';
+  $('noteContext').textContent='«'+h.text+'»';showNoteModal();
+}
+function saveNote(){
+  const content=$('noteText').value.trim();if(!content)return showToast('اكتب الملاحظة أولاً');
+  if(editingNoteId){const n=state.notes.find(x=>x.id===editingNoteId);if(n){n.content=content;n.updatedAt=Date.now()}}
+  else{
+    let hlId=pendingHighlightId;
+    if(!hlId){
+      const exH=state.highlights.find(h=>h.bookId===pendingNote.bookId&&h.chapterIdx===pendingNote.chapterIdx&&h.paraIdx===pendingNote.paraIdx&&h.start===pendingNote.start&&h.end===pendingNote.end);
+      if(exH)hlId=exH.id;
+      else{hlId=uid('hl');state.highlights.unshift({id:hlId,userId:currentUser.id,bookId:pendingNote.bookId,chapterIdx:pendingNote.chapterIdx,paraIdx:pendingNote.paraIdx,start:pendingNote.start,end:pendingNote.end,text:pendingNote.text,color:'#ffd54f',label:'عام',createdAt:Date.now()})}
+    }
+    state.notes.unshift({id:uid('note'),userId:currentUser.id,bookId:pendingNote.bookId,chapterIdx:pendingNote.chapterIdx,paraIdx:pendingNote.paraIdx,start:pendingNote.start,end:pendingNote.end,text:pendingNote.text,highlightId:hlId,content,createdAt:Date.now(),updatedAt:Date.now()});
+  }
+  persist();hideNoteModal();
+  const sc=$('readerScroll').scrollTop;renderChapter(currentChapterIdx,{preserveScroll:sc});
+  if(!$('sidePanel').classList.contains('hidden'))renderSide();
+  showToast('تم حفظ الملاحظة ✓');
+}
+
+/* ============ TRANSLATION ============ */
+const translateCache=new Map();
+async function translateChunk(text,from,to){
+  const key=from+'>'+to+':'+text;
+  if(translateCache.has(key))return translateCache.get(key);
+  const url=`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${from}|${to}`;
+  const res=await fetch(url);if(!res.ok)throw new Error('http '+res.status);
+  const data=await res.json();
+  const out=data&&data.responseData?data.responseData.translatedText:'';
+  if(!out||/MYMEMORY WARNING|QUOTA/i.test(out))throw new Error('quota');
+  translateCache.set(key,out);return out;
+}
+async function translateText(text,from,to){
+  text=String(text||'').trim();if(!text)return'';
+  if(text.length<=430)return translateChunk(text,from,to);
+  const chunks=[];let cur='';
+  text.split(/\s+/).forEach(w=>{if((cur+' '+w).length>400){chunks.push(cur);cur=w}else cur=cur?cur+' '+w:w});
+  if(cur)chunks.push(cur);
+  const outs=[];
+  for(const c of chunks){outs.push(await translateChunk(c,from,to));await sleep(220)}
+  return outs.join(' ');
+}
+function detectLang(text){return/[\u0600-\u06FF]/.test(text)?'ar':'en'}
+let lastTranslation={};
+function positionTranslate(rect){
+  const p=$('translatePopup');
+  if(window.innerWidth>640&&rect&&rect.width){
+    p.style.width='380px';p.style.right='auto';p.style.bottom='auto';
+    p.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-396))+'px';
+    let top=rect.bottom+12;if(top+380>window.innerHeight)top=Math.max(8,rect.top-390);
+    p.style.top=top+'px';
+  }else{
+    p.style.width='auto';p.style.left='12px';p.style.right='12px';p.style.top='auto';p.style.bottom='12px';
+  }
+}
+async function openTranslate(text,rect=null,contextPara=null){
+  text=(text||'').trim();if(!text)return;
+  const from=detectLang(text),to=from==='ar'?'en':'ar';
+  lastTranslation={word:text,from,to,main:'',definition:'',example:'',exampleTr:'',context:contextPara||''};
+  const pop=$('translatePopup');pop.style.display='block';positionTranslate(rect);
+  $('trWord').textContent=text;$('trPhonetic').textContent='';$('trMain').textContent='جاري الترجمة...';
+  $('trDef').textContent='';$('trExample').textContent='';$('trExampleTr').textContent='';
+  $('trDefWrap').classList.add('hidden');$('trExWrap').classList.add('hidden');
+  $('trSentenceWrap').classList.add('hidden');$('trSentence').textContent='';
+  if(!lastTranslation.context){const s=lastSelection;if(s&&s.bookId===currentBook?.id)lastTranslation.context=s.paraText}
+  try{
+    const main=await translateText(text,from,to);
+    lastTranslation.main=main;$('trMain').textContent=main;
+  }catch(e){$('trMain').textContent='تعذّرت الترجمة الآن (جرّب اتصالاً آخر أو لاحقاً)'}
+  if(from==='en'&&!/\s/.test(text)){
+    try{
+      const r=await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(text.toLowerCase()));
+      if(r.ok){
+        const d=await r.json();const e0=d[0]||{};
+        const phon=e0.phonetic||((e0.phonetics||[]).find(p=>p.text)||{}).text||'';
+        if(phon)$('trPhonetic').textContent=phon;
+        const meaning=(e0.meanings||[])[0];
+        if(meaning&&meaning.definitions&&meaning.definitions[0]){
+          const def=meaning.definitions[0];
+          let defText=def.definition||'';
+          if(meaning.partOfSpeech)defText='('+meaning.partOfSpeech+') '+defText;
+          lastTranslation.definition=defText;$('trDef').textContent=defText;$('trDefWrap').classList.remove('hidden');
+          if(def.example){
+            lastTranslation.example=def.example;$('trExample').textContent='“'+def.example+'”';$('trExWrap').classList.remove('hidden');
+            try{const exTr=await translateText(def.example,'en',to);lastTranslation.exampleTr=exTr;$('trExampleTr').textContent=exTr}catch(e){}
+          }
+        }
+      }
+    }catch(e){}
+  }
+}
+function closeTranslate(){$('translatePopup').style.display='none'}
+function translateSelection(){
+  const s=lastSelection||getSelectionInfo();if(!s)return;
+  const rect=s.range.getBoundingClientRect();
+  hideSelBar();openTranslate(s.text,rect,s.paraText);
+}
+async function translateContext(){
+  const ctx=(lastTranslation.context||'').trim();if(!ctx)return showToast('لا توجد جملة محيطة');
+  $('trSentenceWrap').classList.remove('hidden');$('trSentence').textContent='جاري ترجمة الجملة...';
+  positionTranslate(null);
+  try{$('trSentence').textContent=await translateText(ctx,lastTranslation.from,lastTranslation.to==='ar'?'en':'ar')}catch(e){$('trSentence').textContent='تعذّرت الترجمة الآن'}
+}
+function speakWord(word){
+  try{
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(word);
+    u.lang=detectLang(word)==='ar'?'ar-SA':'en-US';u.rate=.92;speechSynthesis.speak(u);
+  }catch(e){showToast('النطق غير متاح في هذا المتصفح')}
+}
+function speakLast(){if(lastTranslation.word)speakWord(lastTranslation.word)}
+function saveVocab(){
+  if(!lastTranslation.word||!currentBook)return;
+  const w=lastTranslation.word;
+  const ex=state.vocab.find(v=>v.bookId===currentBook.id&&v.word.toLowerCase()===w.toLowerCase());
+  if(!ex)state.vocab.unshift({id:uid('vocab'),userId:currentUser.id,bookId:currentBook.id,word:w,translation:lastTranslation.main,definition:lastTranslation.definition,example:lastTranslation.example,exampleTr:lastTranslation.exampleTr,createdAt:Date.now()});
+  persist();showToast('تم حفظ الكلمة في «كلماتي» ✓');
+  if(!$('sidePanel').classList.contains('hidden'))renderSide();
+}
+
+/* ترجمة كتاب / فصل كامل */
+let translatingBook=false,cancelTranslate=false;
+function translateBookModal(bookId){
+  if(bookId){const b=state.books.find(x=>x.id===bookId);if(b)currentBook=b}
+  if(!currentBook){const b=state.books.find(x=>x.id===currentDetailId);if(b)currentBook=b}
+  if(!currentBook)return showToast('افتح كتاباً أولاً');
+  cancelTranslate=false;
+  $('tbProgressWrap').classList.add('hidden');
+  const m=$('tbModal');m.classList.remove('hidden');m.classList.add('flex');
+}
+function closeTbModal(){cancelTranslate=true;const m=$('tbModal');m.classList.add('hidden');m.classList.remove('flex');if(!translatingBook&&currentView==='detail')currentBook=null}
+async function startTranslateBook(){
+  if(translatingBook)return;
+  const book=currentBook;if(!book)return;
+  const mode=$('tbMode').value,to=$('tbTarget').value;
+  const sampleText=book.chapters[0]?.paragraphs?.join(' ')||'';
+  const from=to===detectLang(sampleText)?(to==='ar'?'en':'ar'):to==='ar'?'en':'ar';
+  const targetLang=to==='ar'?'en':'ar';
+  const sourceLang=targetLang==='ar'?'en':'ar';
+  const chIndexes=mode==='all'?book.chapters.map((_,i)=>i):[currentChapterIdx];
+  let total=0;chIndexes.forEach(i=>total+=book.chapters[i].paragraphs.length);
+  if(mode==='all'){total=book.totalParas||total}
+  const newChapters=JSON.parse(JSON.stringify(book.chapters));
+  translatingBook=true;$('tbProgressWrap').classList.remove('hidden');
+  let doneCount=0,errors=0;
+  try{
+    for(const ci of chIndexes){
+      if(cancelTranslate)throw new Error('cancel');
+      try{newChapters[ci].title=await translateText(newChapters[ci].title||'',sourceLang,targetLang)}catch(e){}
+      for(let pi=0;pi<newChapters[ci].paragraphs.length;pi++){
+        if(cancelTranslate)throw new Error('cancel');
+        const para=newChapters[ci].paragraphs[pi];
+        if(para&&para.trim()){
+          try{newChapters[ci].paragraphs[pi]=await translateText(para,sourceLang,targetLang)}
+          catch(e){errors++;newChapters[ci].paragraphs[pi]=para}
+          await sleep(260);
+        }
+        doneCount++;
+        const pct=total?Math.round(doneCount/total*100):0;
+        $('tbBar').style.width=pct+'%';
+        $('tbStatus').textContent=`فصل ${ci+1} • فقرة ${pi+1} من ${newChapters[ci].paragraphs.length} • ${pct}%`;
+      }
+    }
+  }catch(e){
+    translatingBook=false;
+    $('tbStatus').textContent='تم إيقاف الترجمة';
+    return showToast('تم إيقاف الترجمة');
+  }
+  const newBook={...book,id:uid('book'),title:book.title+(targetLang==='ar'?' (مترجم)':' (Translated)'),
+    chapters:newChapters,createdAt:Date.now(),lastReadAt:null,totalReadingSec:0,fav:false,finished:false,collections:[],coverColor:coverColorFor(book.title+'tr')};
+  computeMeta(newBook);state.books.unshift(newBook);await persistNow();
+  translatingBook=false;
+  const m=$('tbModal');m.classList.add('hidden');m.classList.remove('flex');
+  currentBook=null;closeReader(true);openDetail(newBook.id);
+  showToast('تم إنشاء النسخة المترجمة ✓'+(errors?' (تعذر ترجمة '+errors+' فقرة)':''));
+}
+
+/* ============ EVENTS / INIT ============ */
+$('selColors').innerHTML=PRESET_COLORS.map(c=>`<button onclick="applyHighlight('${c}')" title="${c}" class="w-7 h-7 rounded-full border-2 border-white/40 shrink-0 hover:scale-110 transition" style="background:${c}"></button>`).join('');
+$('customColor').addEventListener('change',e=>applyHighlight(e.target.value));
+$('loginForm').addEventListener('submit',login);
+$('registerForm').addEventListener('submit',register);
+$('fileInput').addEventListener('change',e=>handleFiles(e.target.files));
+$('readerScroll').addEventListener('scroll',captureAndPersist);
+$('fontSizeRange').addEventListener('input',e=>{state.settings.reader.fontSize=+e.target.value;$('fsLabel').textContent=e.target.value;applyReaderSettings();persist()});
+$('lineHeightRange').addEventListener('input',e=>{state.settings.reader.lineHeight=+e.target.value;applyReaderSettings();persist()});
+$('fontSelect').addEventListener('change',e=>{state.settings.reader.font=e.target.value;applyReaderSettings();persist()});
+$('widthSelect').addEventListener('change',e=>{state.settings.reader.width=+e.target.value;applyReaderSettings();persist()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){captureProgress();flushReadingStats();persistNow()}});
+window.addEventListener('beforeunload',()=>{captureProgress();flushReadingStats();persistNow()});
+document.addEventListener('click',e=>{
+  const pop=$('translatePopup');
+  if(pop.style.display!=='none'&&!pop.contains(e.target)&&!$('readerContent').contains(e.target))closeTranslate();
+  if(!$('settingsPanel').classList.contains('hidden')&&!$('settingsPanel').contains(e.target)&&!e.target.closest('[onclick*="toggleSettings"]'))$('settingsPanel').classList.add('hidden');
+});
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+(async function boot(){
+  const uidSaved=localStorage.getItem(SESSION_KEY);
+  if(uidSaved){const u=getUsers().find(x=>x.id===uidSaved);if(u)await initApp(u)}
+})();
+</script>
+</body>
+</html>
